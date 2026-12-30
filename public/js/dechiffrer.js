@@ -1,0 +1,595 @@
+// Écran « Déchiffrer » : lit une photo, un PDF ou un MusicXML, puis laisse corriger, écouter et enregistrer la partition.
+// Les fichiers sont lus dans le navigateur : ils ne partent jamais vers le serveur.
+import {
+  accordsDe,
+  armureDe,
+  calculer,
+  capodastre,
+  decouper,
+  depuisLecture,
+  depuisMusicXML,
+  ecrire,
+  lire,
+  MESURES,
+  mesuresFausses,
+  nomNote,
+  monter,
+  ouvrirMxl,
+  position,
+  sonsDe,
+  TONALITES,
+  transposer,
+  trouverAccords,
+} from "./musique.js";
+
+const $ = (i) => document.getElementById(i);
+const FR = { C: "Do", D: "Ré", E: "Mi", F: "Fa", G: "Sol", A: "La", B: "Si" };
+const joli = (c) => c.replace(/b/g, "♭").replace("#", "♯");
+const nomTonalite = (t) => `${FR[t[0]]}${t.includes("b") ? " bémol" : t.includes("#") ? " dièse" : ""} ${t.endsWith("m") ? "mineur" : "majeur"}`;
+const LARGEUR = 2400,
+  PAGES_MAX = 6;
+const VIDE = "C5q Rq Rq Rq";
+
+/* Petit schéma d'accord, avec le numéro de la première case quand il est plus haut sur le manche. */
+export function diagramme(nom) {
+  const p = position(nom);
+  if (!p) return "";
+  const x = (i) => 26 + i * 14,
+    y = (f) => 24 + (f - p.base + 0.5) * 17;
+  let s = `<svg viewBox="0 0 112 104" role="img" aria-label="${joli(nom)} : ${p.cases.map((f) => (f < 0 ? "x" : f)).join(" ")}">`;
+  for (let f = 0; f <= 4; f++) s += `<path d="M26 ${24 + f * 17}H96" stroke="currentColor" stroke-width="${f || p.base > 1 ? 1 : 4}"/>`;
+  for (let i = 0; i < 6; i++) s += `<path d="M${x(i)} 24V92" stroke="currentColor" stroke-width="1"/>`;
+  if (p.base > 1) s += `<text x="16" y="${y(p.base) + 4}" text-anchor="end" font-size="12" font-weight="700" fill="currentColor">${p.base}</text>`;
+  if (p.barre) {
+    const i = p.cases.findIndex((f) => f === p.barre);
+    s += `<path d="M${x(i)} ${y(p.barre)}H${x(p.cases.findLastIndex((f) => f === p.barre))}" stroke="currentColor" stroke-width="10" stroke-linecap="round"/>`;
+  }
+  p.cases.forEach((f, i) => {
+    s +=
+      f < 0
+        ? `<path d="M${x(i) - 4} 10l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6"/>`
+        : f === 0
+          ? `<circle cx="${x(i)}" cy="14" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/>`
+          : `<circle cx="${x(i)}" cy="${y(f)}" r="5.6" fill="currentColor"/>`;
+  });
+  return s + "</svg>";
+}
+
+export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, note, audio }) {
+  let P = null, // partition ouverte : { id, titre, auteur, tonalite, mesure, tempo, texte }
+    bars = [],
+    choix = 0,
+    passe = [],
+    els = [],
+    miennes = [],
+    modifie = false,
+    travail = 0,
+    source = null; // image lue ou MusicXML, pour changer de portée sans relire le fichier
+
+  const dire = (t, erreur) => {
+    $("dMsg").textContent = t;
+    $("dMsg").classList.toggle("erreur", !!erreur);
+  };
+  $("dTon").innerHTML = TONALITES.map((t) => `<option value="${t}">${nomTonalite(t)}</option>`).join("");
+  $("dMesure").innerHTML = MESURES.map((m) => `<option value="${m}">${m === "libre" ? "Rythme libre" : m}</option>`).join("");
+
+  /* ---- lecture des images, dans une tâche séparée ---- */
+  let tache = null,
+    demandes = new Map(),
+    num = 0;
+  const demander = (q, transfert = []) =>
+    new Promise((ok, non) => {
+      if (!tache) {
+        tache = new Worker("/js/lecture-tache.js", { type: "module" });
+        tache.onmessage = ({ data }) => {
+          const d = demandes.get(data.id);
+          demandes.delete(data.id);
+          if (data.erreur) d?.non(new Error(data.erreur));
+          else d?.ok(data);
+        };
+        tache.onerror = () => {
+          for (const d of demandes.values()) d.non(new Error("Lecture interrompue."));
+          demandes = new Map();
+          tache?.terminate();
+          tache = null;
+        };
+      }
+      demandes.set(++num, { ok, non });
+      tache.postMessage({ ...q, id: num }, transfert);
+    });
+  function versGris(toile) {
+    const { width: w, height: h } = toile,
+      px = toile.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data,
+      data = new Uint8Array(w * h);
+    for (let i = 0, k = 0; i < data.length; i++, k += 4) data[i] = (px[k] * 77 + px[k + 1] * 150 + px[k + 2] * 29) >> 8;
+    return { w, h, data: data.buffer };
+  }
+  const toileDe = (l, h, dessin) => {
+    const t = document.createElement("canvas");
+    t.width = Math.round(l);
+    t.height = Math.round(h);
+    const c = t.getContext("2d", { willReadFrequently: true });
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, t.width, t.height);
+    c.imageSmoothingQuality = "high";
+    return [t, dessin(c, t)];
+  };
+  async function* pagesDe(fichier) {
+    if (/\.pdf$/i.test(fichier.name) || fichier.type === "application/pdf") {
+      const pdfjs = await import("/lib/pdfjs/pdf.min.mjs");
+      pdfjs.GlobalWorkerOptions.workerSrc = "/lib/pdfjs/pdf.worker.min.mjs";
+      const doc = await pdfjs.getDocument({ data: await fichier.arrayBuffer(), disableFontFace: true, isEvalSupported: false }).promise;
+      const n = Math.min(doc.numPages, PAGES_MAX);
+      for (let i = 1; i <= n; i++) {
+        const page = await doc.getPage(i),
+          brut = page.getViewport({ scale: 1 }),
+          vue = page.getViewport({ scale: Math.min(LARGEUR / brut.width, 4200 / brut.height) });
+        const [t, r] = toileDe(vue.width, vue.height, (c) => page.render({ canvasContext: c, viewport: vue }).promise);
+        await r;
+        yield { toile: t, i, n, total: doc.numPages };
+      }
+      return;
+    }
+    const image = await createImageBitmap(fichier),
+      e = Math.min(LARGEUR / image.width, 4200 / image.height);
+    const [t] = toileDe(image.width * e, image.height * e, (c, t) => c.drawImage(image, 0, 0, t.width, t.height));
+    yield { toile: t, i: 1, n: 1, total: 1 };
+  }
+  async function lireImages(fichier, moi) {
+    await demander({ type: "vider" });
+    const vues = [];
+    let portees = 0,
+      notes = 0,
+      limite = 0;
+    for await (const { toile, i, n, total } of pagesDe(fichier)) {
+      if (moi !== travail) return;
+      dire(n > 1 ? `Lecture de la page ${i} sur ${n}…` : "Lecture des notes…");
+      if (total > n) limite = total;
+      const g = versGris(toile),
+        r = await demander({ type: "page", ...g }, [g.data]);
+      portees = Math.max(portees, r.portees);
+      notes += r.notes;
+      const [petit] = toileDe(1000, (1000 * toile.height) / toile.width, (c, t) => c.drawImage(toile, 0, 0, t.width, t.height));
+      vues.push(petit);
+      toile.width = 0;
+    }
+    if (moi !== travail) return;
+    if (notes < 4) throw new Error("Aucune portée lisible. Reprenez la photo bien à plat, de près, sans ombre, ou choisissez le PDF d’origine.");
+    source = { genre: "image", portees, vues, limite };
+    $("dVoix").value = "haute";
+    await depuisSource(moi);
+  }
+  const cles = (a) => (a ? `${Math.abs(a)} ${a < 0 ? "bémol" : "dièse"}${Math.abs(a) > 1 ? "s" : ""} à la clé` : "rien à la clé");
+  /* tonalite : choisie par l'élève quand l'armure a été mal lue ; les notes sont alors relues avec elle. */
+  async function depuisSource(moi = travail, tonalite = null) {
+    const rang = +$("dPortee").value || 0;
+    let r;
+    if (source.genre === "image") {
+      const { mesures } = await demander({ type: "melodie", choix: { rang, basse: $("dVoix").value === "basse", armure: tonalite && armureDe(tonalite) } });
+      if (moi !== travail) return;
+      if (!mesures.length) throw new Error("Aucune note trouvée dans cette portée. Choisissez-en une autre.");
+      r = depuisLecture(mesures);
+    } else r = depuisMusicXML(source.doc, rang);
+    const { titre, auteur, id } = P?.source === source ? P : { titre: r.titre || source.titre };
+    ouvrir({ id, titre, auteur, tonalite: tonalite ?? r.tonalite, mesure: r.mesure, tempo: r.tempo ? Math.min(240, Math.max(30, Math.round(r.tempo))) : 80, texte: ecrire(r.bars), source });
+    modifie = true;
+    const n = mesuresFausses(bars, P.mesure).size;
+    dire(
+      (source.limite ? `Seules les ${PAGES_MAX} premières pages sur ${source.limite} ont été lues. ` : "") +
+        (source.genre === "image"
+          ? `Lecture terminée : ${nomTonalite(P.tonalite)}, ${cles(armureDe(P.tonalite))}. Si l’original en montre un autre nombre, changez la tonalité : les notes seront relues${n ? `. ${n} mesure${n > 1 ? "s" : ""} à vérifier, en jaune` : ""}.`
+          : "Fichier ouvert."),
+    );
+  }
+
+  /* ---- fichiers ---- */
+  async function ouvrirFichier(fichier) {
+    const moi = ++travail,
+      nom = fichier.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 100); // prettier-ignore
+    stopSeq();
+    dire("Ouverture du fichier…");
+    $("dFichier").disabled = true;
+    document.body.setAttribute("aria-busy", "true");
+    $("dPortee").value = "0";
+    try {
+      if (fichier.size > 40e6) throw new Error("Ce fichier dépasse 40 Mo.");
+      if (/\.(xml|musicxml|mxl)$/i.test(fichier.name)) {
+        const o = new Uint8Array(await fichier.arrayBuffer()),
+          t = /\.mxl$/i.test(fichier.name) ? await ouvrirMxl(o) : new TextDecoder(o[0] === 0xfe ? "utf-16be" : o[0] === 0xff ? "utf-16le" : "utf-8").decode(o);
+        const doc = new DOMParser().parseFromString(t, "text/xml");
+        if (doc.querySelector("parsererror")) throw new Error("Ce fichier MusicXML est abîmé.");
+        source = { genre: "xml", doc, titre: nom, portees: depuisMusicXML(doc).portees, vues: [] };
+        await depuisSource(moi);
+      } else if (/\.json$/i.test(fichier.name)) await importer(await fichier.text());
+      else {
+        await lireImages(fichier, moi);
+        if (P && P.source === source && !P.titre) {
+          P.titre = $("dTitre").value = nom;
+        }
+      }
+    } catch (e) {
+      if (moi === travail) dire(e?.message && /[a-zé] [a-zé]/i.test(e.message) && !/^[A-Z][a-z]+Error|source image|Invalid|decode/i.test(e.message) ? e.message : "Ce fichier n’a pas pu être lu. Formats acceptés : photo, PDF, MusicXML.", true);
+    } finally {
+      $("dFichier").disabled = false;
+      $("dFichier").value = "";
+      document.body.removeAttribute("aria-busy");
+    }
+  }
+  /* Recueil Ekonting : { "ekonting": 1, "partitions": [...] } */
+  async function importer(t) {
+    let liste;
+    try {
+      liste = JSON.parse(t);
+    } catch {}
+    if (liste?.ekonting !== 1 || !Array.isArray(liste.partitions)) throw new Error("Ce fichier n’est pas un recueil Ekonting.");
+    let n = 0;
+    for (const p of liste.partitions) {
+      if (miennes.some((q) => q.titre === p.titre && q.partition === p.partition)) continue;
+      const r = await envoyer("POST", p);
+      if (!r.ok) throw new Error(n ? `${n} partitions ajoutées, puis : ${r.erreur}` : r.erreur);
+      n++;
+    }
+    await charger();
+    dire(n ? `${n} partition${n > 1 ? "s ajoutées" : " ajoutée"} à votre compte.` : "Ces partitions sont déjà sur votre compte.");
+  }
+
+  /* ---- compte ---- */
+  async function envoyer(methode, corps) {
+    try {
+      const r = await fetch("/api/partitions", { method: methode, headers: corps && { "Content-Type": "application/json" }, body: corps && JSON.stringify(corps), cache: "no-store" });
+      if (r.status === 401) {
+        location.assign("/connexion?raison=inactivite&suite=/cours");
+        return { ok: false, erreur: "Connexion requise." };
+      }
+      const c = await r.json().catch(() => ({}));
+      return { ok: r.ok, ...c };
+    } catch {
+      return { ok: false, erreur: "Vérifiez votre connexion, puis réessayez." };
+    }
+  }
+  async function charger() {
+    const r = await envoyer("GET");
+    if (r.ok) miennes = r.partitions;
+    lister(r.ok ? "" : "Vos partitions n’ont pas pu se charger. " + r.erreur);
+  }
+  function lister(erreur) {
+    const L = $("dListe");
+    L.textContent = "";
+    $("dVide").hidden = !erreur && miennes.length > 0;
+    $("dVide").textContent = erreur || "Rien d’enregistré pour l’instant. Déchiffrez une partition, puis touchez « Enregistrer ».";
+    for (const p of miennes) {
+      const b = document.createElement("button"),
+        s = document.createElement("small");
+      b.textContent = p.titre;
+      s.textContent = [p.auteur, nomTonalite(p.tonalite)].filter(Boolean).join(", ");
+      b.append(s);
+      b.setAttribute("aria-pressed", P?.id === p.id);
+      b.onclick = () => {
+        if (modifie && !confirm("La partition ouverte n’est pas enregistrée. L’abandonner ?")) return;
+        travail++;
+        source = null;
+        ouvrir({ ...p, texte: p.partition });
+        dire("");
+        $("dAtelier").scrollIntoView();
+      };
+      L.append(b);
+    }
+  }
+
+  /* ---- atelier ---- */
+  function ouvrir(p) {
+    stopSeq();
+    P = p;
+    bars = lire(p.texte);
+    choix = Math.max(0, bars.flat().findIndex((n) => n.l !== "R"));
+    passe = [];
+    modifie = false;
+    $("dAtelier").hidden = false;
+    $("dTitre").value = p.titre || "";
+    $("dAuteur").value = p.auteur || "";
+    $("dTon").value = p.tonalite;
+    $("dMesure").value = p.mesure;
+    $("dTempo").value = p.tempo;
+    $("dSource").hidden = !p.source;
+    if (p.source) {
+      const s = p.source,
+        garde = $("dPortee").value;
+      $("dPortee").innerHTML = Array.from({ length: Math.max(1, s.portees) }, (_, i) => `<option value="${i}">${i + 1}${i ? "" : " (en haut)"}</option>`).join("");
+      $("dPortee").value = garde && +garde < s.portees ? garde : "0";
+      $("dVoixBloc").hidden = s.genre !== "image";
+      $("dOriginal").hidden = !s.vues.length;
+      $("dVues").replaceChildren(...s.vues);
+    }
+    $("dSuppr").hidden = !p.id;
+    dessiner();
+    lister();
+  }
+  const plat = () => bars.flat();
+  function repere() {
+    document.querySelectorAll("#dScore .choisie").forEach((e) => e.classList.remove("choisie"));
+    els[choix]?.forEach((e) => e.classList.add("choisie"));
+    const n = plat()[choix];
+    if (!n) return;
+    $("dNote").textContent = n.l === "R" ? "Silence" : `${nomNote(n)}, ${["corde de Mi grave", "corde de La", "corde de Ré", "corde de Sol", "corde de Si", "corde de Mi aigu"][n.s]}, ${n.f ? "case " + n.f : "à vide"}`;
+    $("dOutils").querySelectorAll("[data-d]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.d === n.d));
+    for (const [k, v] of [["dot", n.dot], ["tri", n.tri], ["tie", n.tie], ["silence", n.l === "R"]]) $("dOutils").querySelector(`[data-a="${k}"]`).setAttribute("aria-pressed", !!v); // prettier-ignore
+    if (document.activeElement !== $("dAccord")) $("dAccord").value = n.c || "";
+  }
+  let dessin = 0;
+  async function dessiner() {
+    if (!P || $("dAtelier").offsetParent === null) return;
+    const moi = ++dessin,
+      faux = mesuresFausses(bars, P.mesure),
+      defile = $("dScore").scrollLeft;
+    const e = await engrave("dScore", bars, P.tonalite, P.mesure, $("dNoms").checked, {
+      alertes: faux,
+      choisir: (i) => {
+        if (enLecture()) return;
+        choix = i;
+        repere();
+      },
+    });
+    if (moi !== dessin) return;
+    els = e;
+    $("dScore").scrollLeft = defile;
+    $("dFaux").textContent = faux.size
+      ? `En jaune : ${faux.size > 1 ? `${faux.size} mesures dont la durée ne tombe pas juste` : "une mesure dont la durée ne tombe pas juste"}. Touchez une note pour la corriger, ou changez la mesure.`
+      : "";
+    repere();
+    const accords = accordsDe(bars),
+      capo = capodastre(accords, armureDe(P.tonalite));
+    $("dAccords").innerHTML = accords.map((c) => `<figure>${diagramme(c)}<figcaption>${joli(c)}</figcaption></figure>`).join("");
+    $("dCapoBloc").hidden = !capo;
+    if (capo) {
+      $("dCapoTexte").textContent = `Capodastre en case ${capo.case} : vous jouez ces positions plus simples et la guitare sonne dans la bonne tonalité.`;
+      $("dCapo").innerHTML = accords
+        .map((c, i) => `<figure>${diagramme(capo.jeu[i])}<figcaption>${joli(capo.jeu[i])}<small>pour ${joli(c)}</small></figcaption></figure>`)
+        .join("");
+    }
+    $("dSansAccord").hidden = accords.length > 0;
+  }
+  function changer(f) {
+    if (!P) return;
+    stopSeq();
+    const avant = { texte: ecrire(bars), choix, tonalite: P.tonalite };
+    if (f() === false) return;
+    passe.push(avant);
+    if (passe.length > 200) passe.shift();
+    modifie = true;
+    choix = Math.min(choix, plat().length - 1);
+    dessiner();
+  }
+  const ou = () => {
+    let i = choix;
+    for (const [k, b] of bars.entries()) {
+      if (i < b.length) return [k, i];
+      i -= b.length;
+    }
+    return [0, 0];
+  };
+  const entendre = () => {
+    const n = plat()[choix];
+    if (n?.m) {
+      audio();
+      note(n.m);
+    }
+  };
+  const ACTIONS = {
+    haut: () => monterNote(1),
+    bas: () => monterNote(-1),
+    octave: () => monterNote(12),
+    octaveBas: () => monterNote(-12),
+    dot: () => bascule("dot"),
+    tri: () => bascule("tri"),
+    tie: () => bascule("tie"),
+    silence: () =>
+      changer(() => {
+        const n = plat()[choix];
+        Object.assign(n, n.l === "R" ? { l: "C", a: "", o: 5 } : { l: "R", a: "", o: 0, tie: false, force: null });
+        calculer(n);
+      }),
+    ajouter: () =>
+      changer(() => {
+        const [k, i] = ou(),
+          n = bars[k][i];
+        bars[k].splice(i + 1, 0, calculer({ ...n, c: undefined, partie: undefined, tie: false }));
+        choix++;
+      }),
+    couper: () =>
+      changer(() => {
+        const [k, i] = ou();
+        if (i === bars[k].length - 1) {
+          bars.splice(k + 1, 0, [calculer({ l: "R", a: "", o: 0, d: P.mesure === "2/4" ? "h" : P.mesure === "3/4" || P.mesure === "6/8" ? "h" : "w", dot: P.mesure === "3/4" || P.mesure === "6/8" })]);
+        } else bars.splice(k, 1, bars[k].slice(0, i + 1), bars[k].slice(i + 1));
+        choix++;
+      }),
+    joindre: () =>
+      changer(() => {
+        const [k] = ou();
+        if (!bars[k + 1]) return false;
+        bars.splice(k, 2, [...bars[k], ...bars[k + 1]]);
+      }),
+    supprimer: () =>
+      changer(() => {
+        if (plat().length < 2) return false;
+        const [k, i] = ou();
+        const [n] = bars[k].splice(i, 1);
+        if (n.c && bars[k][i] && !bars[k][i].c) bars[k][i].c = n.c;
+        if (n.partie && bars[k][i]) bars[k][i].partie = n.partie;
+        if (!bars[k].length) bars.splice(k, 1);
+        choix = Math.max(0, choix - (i ? 1 : 0));
+      }),
+    avant: () => aller(-1),
+    apres: () => aller(1),
+    annuler: () => {
+      const a = passe.pop();
+      if (!a) return;
+      stopSeq();
+      bars = lire(a.texte);
+      choix = a.choix;
+      P.tonalite = $("dTon").value = a.tonalite;
+      dessiner();
+    },
+  };
+  function monterNote(k) {
+    changer(() => {
+      const n = plat()[choix];
+      if (n.l === "R") return false;
+      monter(n, k, armureDe(P.tonalite));
+    });
+    entendre();
+  }
+  const bascule = (k) =>
+    changer(() => {
+      const n = plat()[choix];
+      if (k === "tie" && n.l === "R") return false;
+      n[k] = !n[k];
+      calculer(n);
+    });
+  function aller(k) {
+    choix = Math.min(plat().length - 1, Math.max(0, choix + k));
+    repere();
+    els[choix]?.[0]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    entendre();
+  }
+  $("dOutils").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b?.dataset.a) ACTIONS[b.dataset.a]();
+    if (b?.dataset.d)
+      changer(() => {
+        const n = plat()[choix];
+        n.d = b.dataset.d;
+        calculer(n);
+      });
+  });
+  addEventListener("keydown", (e) => {
+    if ($("v-dechiffrer").hidden || !P || e.ctrlKey || e.metaKey || e.altKey || !e.target.closest?.("#dScore, #dOutils") || e.target.matches("input")) return;
+    const a = { ArrowUp: "haut", ArrowDown: "bas", ArrowLeft: "avant", ArrowRight: "apres", Delete: "supprimer", Backspace: "supprimer" }[e.key];
+    if (!a) return;
+    e.preventDefault();
+    ACTIONS[a]();
+  });
+  $("dAccord").onchange = (e) => {
+    const v = e.target.value.trim().replace("♭", "b").replace("♯", "#");
+    if (v && !decouper(v)) {
+      dire("Accord inconnu. Écrivez par exemple C, Am, F#m, Bb ou G7.", true);
+      return;
+    }
+    dire("");
+    changer(() => {
+      const n = plat()[choix];
+      if (v) n.c = v;
+      else delete n.c;
+    });
+  };
+  $("dTrouver").onclick = () => changer(() => void trouverAccords(bars, null, P.tonalite, P.mesure));
+  $("dTon").onchange = (e) => {
+    const t = e.target.value;
+    if (P.source?.genre === "image" && !passe.length && armureDe(t) !== armureDe(P.tonalite)) return void depuisSource(travail, t).catch((x) => dire(x.message, true));
+    changer(() => {
+      P.tonalite = t;
+    });
+  };
+  $("dMesure").onchange = (e) =>
+    changer(() => {
+      P.mesure = e.target.value;
+    });
+  const tr = (k) =>
+    changer(() => {
+      const m = plat().filter((n) => n.l !== "R").map((n) => n.m); // prettier-ignore
+      if (Math.min(...m) + k < 40 || Math.max(...m) + k > 79) {
+        dire("La mélodie sortirait du manche de la guitare.", true);
+        return false;
+      }
+      P.tonalite = $("dTon").value = transposer(bars, P.tonalite, k);
+    });
+  $("dPlusHaut").onclick = () => tr(1);
+  $("dPlusBas").onclick = () => tr(-1);
+  for (const i of ["dPortee", "dVoix"])
+    $(i).onchange = async () => {
+      if (passe.length && !confirm("Relire l’original effacera vos corrections. Continuer ?")) return;
+      try {
+        await depuisSource();
+      } catch (e) {
+        dire(e.message, true);
+      }
+    };
+  $("dNoms").onchange = () => {
+    stopSeq();
+    dessiner();
+  };
+  $("dVitesse").onchange = $("dAvec").onchange = () => stopSeq();
+  $("dJouer").onclick = () => {
+    if (enLecture()) return stopSeq();
+    audio();
+    jouerMorceau(bars, (+$("dTempo").value || 80) * $("dVitesse").value, {
+      sons: $("dAvec").checked ? sonsDe : null,
+      repere: (i) => {
+        document.querySelectorAll("#dScore .now").forEach((e) => e.classList.remove("now"));
+        if (i < 0) return;
+        els[i]?.forEach((e) => e.classList.add("now"));
+        els[i]?.[0]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      },
+      fin: () => ($("dJouer").textContent = "Écouter"),
+      boucle: () => $("dBoucle").checked,
+    });
+    $("dJouer").textContent = "Arrêter";
+  };
+  $("dFichier").onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (modifie && !confirm("La partition ouverte n’est pas enregistrée. L’abandonner ?")) {
+      e.target.value = "";
+      return;
+    }
+    ouvrirFichier(f);
+  };
+  $("dEcrire").onclick = () => {
+    if (modifie && !confirm("La partition ouverte n’est pas enregistrée. L’abandonner ?")) return;
+    travail++;
+    source = null;
+    ouvrir({ titre: "", tonalite: "C", mesure: "4/4", tempo: 80, texte: VIDE });
+    dire("Touchez une note, puis changez-la avec les boutons sous la portée.");
+    $("dAtelier").scrollIntoView();
+  };
+  for (const i of ["dTitre", "dAuteur", "dTempo"]) $(i).oninput = () => (modifie = true);
+  $("dSauver").onclick = async () => {
+    const titre = $("dTitre").value.trim();
+    if (!titre) {
+      dire("Donnez un titre à la partition avant de l’enregistrer.", true);
+      $("dTitre").focus();
+      return;
+    }
+    const tempo = Math.min(240, Math.max(30, Math.round(+$("dTempo").value || 80)));
+    $("dTempo").value = tempo;
+    const c = { titre, auteur: $("dAuteur").value.trim(), tonalite: P.tonalite, mesure: P.mesure, tempo, partition: ecrire(bars) };
+    $("dSauver").disabled = true;
+    const ouverte = P,
+      r = await envoyer("POST", P.id ? { ...c, id: P.id } : c);
+    $("dSauver").disabled = false;
+    if (!r.ok) return dire("Pas enregistré. " + r.erreur, true);
+    ouverte.id = r.id;
+    modifie = false;
+    $("dSuppr").hidden = false;
+    miennes = [{ id: r.id, ...c }, ...miennes.filter((p) => p.id !== r.id)];
+    lister();
+    dire("Partition enregistrée sur votre compte.");
+  };
+  $("dSuppr").onclick = async () => {
+    if (!confirm(`Supprimer « ${P.titre || $("dTitre").value} » de votre compte ?`)) return;
+    const r = await envoyer("DELETE", { id: P.id });
+    if (!r.ok) return dire("Pas supprimé. " + r.erreur, true);
+    miennes = miennes.filter((p) => p.id !== P.id);
+    P = null;
+    modifie = false;
+    stopSeq();
+    $("dAtelier").hidden = true;
+    lister();
+    dire("Partition supprimée.");
+  };
+  addEventListener("beforeunload", (e) => {
+    if (modifie) e.preventDefault();
+  });
+  charger();
+  return { dessiner };
+}

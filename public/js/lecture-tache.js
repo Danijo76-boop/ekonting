@@ -1,0 +1,22 @@
+// Lecture des images hors de l'écran principal : la page reste fluide pendant le calcul.
+import { lirePage, melodie, systemes } from "./lecture.js";
+
+let pages = [];
+onmessage = ({ data: q }) => {
+  try {
+    if (q.type === "vider") pages = [];
+    if (q.type === "page") {
+      const p = lirePage({ w: q.w, h: q.h, data: new Uint8Array(q.data) });
+      pages.push(p);
+      return postMessage({ id: q.id, portees: Math.max(0, ...systemes(p).map((s) => s.length)), notes: p.portees.reduce((s, x) => s + x.tetes.length, 0) });
+    }
+    if (q.type === "melodie") {
+      // Seules les données utiles repartent, pas les images.
+      const mesures = pages.flatMap((p) => melodie(p, q.choix)).map((m) => ({ armure: m.armure, voix: m.voix, notes: m.notes.map(({ q: _q, ...n }) => n) }));
+      return postMessage({ id: q.id, mesures });
+    }
+    postMessage({ id: q.id });
+  } catch (e) {
+    postMessage({ id: q.id, erreur: String(e?.message || e) });
+  }
+};

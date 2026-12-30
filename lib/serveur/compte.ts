@@ -21,6 +21,7 @@ export async function supprimerCompte(compte: Utilisateur) {
       tx.progression.deleteMany({ where: { utilisateurId: id } }),
       tx.scoreChangement.deleteMany({ where: { utilisateurId: id } }),
       tx.jourPratique.deleteMany({ where: { utilisateurId: id } }),
+      tx.partitionPerso.deleteMany({ where: { utilisateurId: id } }),
     ])
       await suppression;
     await tx.utilisateur.update({

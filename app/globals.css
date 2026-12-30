@@ -1044,3 +1044,145 @@ svg [role="button"]:focus:not(:focus-visible) {
     animation: none !important;
   }
 }
+
+/* déchiffrer */
+.paper .alerte {
+  fill: #ffe08a;
+}
+.paper .choisie,
+.paper .choisie * {
+  fill: #0b6b4c;
+  stroke: #0b6b4c;
+}
+.reglages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.reglages label,
+.outils .accord {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.reglages input,
+.reglages select,
+.outils input {
+  width: 100%;
+  min-width: 0;
+}
+#dMsg:empty,
+#dFaux:empty {
+  display: none;
+}
+#dMsg {
+  font-weight: 600;
+}
+#dOutils {
+  display: grid;
+  gap: 8px;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 12px;
+}
+#dNote {
+  margin: 0;
+  font-weight: 700;
+  min-height: 1.5em;
+}
+.outils {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: end;
+}
+.outils button {
+  padding: 8px 12px;
+}
+.outils button[aria-pressed="true"] {
+  background: var(--vert);
+  border-color: var(--vert);
+  color: #fff;
+}
+.outils .accord {
+  grid-template-columns: auto 84px;
+  align-items: center;
+}
+#dVues canvas {
+  width: 100%;
+  height: auto;
+  margin-top: 12px;
+  border-radius: 8px;
+}
+.schemas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.schemas figure {
+  margin: 0;
+  width: 104px;
+  text-align: center;
+}
+.schemas figcaption {
+  font-weight: 700;
+}
+.schemas small {
+  display: block;
+  font-weight: 400;
+}
+#dFichier:focus-visible + button,
+.row:has(#dFichier:focus-visible) label {
+  outline: 3px solid var(--or);
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  #dOutils {
+    margin-inline: -4px;
+    padding: 10px 8px;
+  }
+  .outils {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .outils > * {
+    flex: none;
+  }
+}
+.reglages input,
+.outils input {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+#dOutils {
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+  box-shadow: 0 0 0 6px var(--bg);
+}
+@media (max-width: 900px) {
+  #dOutils {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (max-width: 640px) {
+  #nav a {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 10.5px;
+    letter-spacing: -0.03em;
+  }
+}
+.paper .now rect,
+.paper .choisie rect {
+  fill: #fff;
+  stroke: none;
+}
+#v-dechiffrer [hidden] {
+  display: none;
+}

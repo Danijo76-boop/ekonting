@@ -1,4 +1,6 @@
 // Écrans du cours. Aucun contenu Premium n'est écrit ici : il vient de /api/cours, qui vérifie l'abonnement.
+import { monterDechiffrer } from "./dechiffrer.js";
+import { accordsDe, duree, lire, nomNote, sonsDe } from "./musique.js";
 import { audio, contexte, hz, note } from "./son.js";
 
 const $ = (i) => document.getElementById(i),
@@ -966,29 +968,6 @@ on("mic", async () => {
 });
 
 /* ---------- partitions ---------- */
-const DUR = { w: 4, h: 2, q: 1, e: 0.5 },
-  PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const parse = (t) =>
-  t.split("|").map((b) =>
-    b
-      .trim()
-      .split(/\s+/)
-      .map((x) => {
-        const [, c, p, a, o, d, dot, tie, s, f] = x.match(/^(?:\[(\w+)\])?([A-GR])(#?)(\d?)([whqe])(\.?)(~?)(?:@(\d)\.(\d+))?$/);
-        const n = { c, d, dot: !!dot, tie: !!tie, b: DUR[d] * (dot ? 1.5 : 1) };
-        if (p === "R") return n;
-        n.key = p.toLowerCase() + a + "/" + o;
-        n.m = PC[p] + (a ? 1 : 0) + 12 * o; /* une octave sous l'écrit */
-        if (s) {
-          n.s = +s;
-          n.f = +f;
-        } else {
-          n.s = OPEN.findLastIndex((q) => q <= n.m);
-          n.f = n.m - OPEN[n.s];
-        }
-        return n;
-      }),
-  );
 let VFp = null;
 const vex = () =>
   (VFp ??= new Promise((ok, no) => {
@@ -1002,10 +981,12 @@ const vex = () =>
     };
     document.head.append(e);
   }));
-async function engrave(box, bars, key, time, names) {
+/* choisir : appelée avec le numéro de la note touchée. alertes : mesures à signaler. */
+async function engrave(box, bars, key, time, names, { choisir, alertes } = {}) {
   box = $(box);
-  const w = box.clientWidth - 16;
-  if (w < 200) return [];
+  if (box.clientWidth < 216) return [];
+  // Une mesure trop chargée pour l'écran garde des notes lisibles : la partition défile alors sur le côté.
+  const w = Math.max(box.clientWidth - 16, 90 + Math.max(0, ...bars.map((b) => 28 + b.length * (names ? 27 : 23))));
   let V;
   try {
     V = await vex();
@@ -1035,7 +1016,9 @@ async function engrave(box, bars, key, time, names) {
   let id = 0,
     prev = null;
   const els = [];
-  const [bt, un] = time.split("/").map(Number);
+  const libre = time === "libre",
+    [bt, un] = libre ? [4, 4] : time.split("/").map(Number),
+    sousTitres = [];
   lines.forEach((ln, li) => {
     const sum = ln.reduce((q, b) => q + need(b), 0),
       fill = Math.min(li === lines.length - 1 && lines.length > 1 ? 1.25 : 9, (w - head - 2) / sum);
@@ -1049,7 +1032,7 @@ async function engrave(box, bars, key, time, names) {
       if (!bi) {
         st.addClef("treble", "default", "8vb").addKeySignature(key);
         tb.addClef("tab");
-        if (!li) st.addTimeSignature(time);
+        if (!li && !libre) st.addTimeSignature(time);
       }
       if (b === bars.at(-1)) {
         st.setEndBarType(V.Barline.type.END);
@@ -1064,11 +1047,11 @@ async function engrave(box, bars, key, time, names) {
       const A = [],
         B = [];
       b.forEach((n, k) => {
-        const D = (n.d === "e" ? "8" : n.d) + (n.dot ? "d" : ""),
+        const D = ({ e: "8", s: "16" }[n.d] ?? n.d) + (n.dot ? "d" : ""),
           was = k ? b[k - 1].tie : prev?.tie;
         const a = new V.StaveNote({ keys: [n.key || "b/4"], duration: D + (n.key ? "" : "r"), auto_stem: true });
         if (n.dot) V.Dot.buildAndAttach([a], { all: true });
-        if (n.c) a.addModifier(new V.ChordSymbol().setFontSize(15).addText(n.c).setHorizontal("left"));
+        if (n.c) a.addModifier(new V.ChordSymbol().setFontSize(15).addText(n.c.replace(/b/g, "♭").replace("#", "♯")).setHorizontal("left"));
         const t =
           n.key && !was ? new V.TabNote({ positions: [{ str: 6 - n.s, fret: n.f }], duration: D }) : new V.GhostNote({ duration: D });
         if (n.dot && t.addModifier && !(n.key && !was)) V.Dot.buildAndAttach([t]);
@@ -1077,7 +1060,20 @@ async function engrave(box, bars, key, time, names) {
         n.id = id++;
         A.push(a);
         B.push(t);
+        if (n.partie) sousTitres.push([n, y]);
       });
+      if (alertes?.has(bars.indexOf(b))) {
+        const q = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        for (const [k, v] of Object.entries({ x: px - bw + 3, y: y + 30, width: bw - 6, height: 60, rx: 4, class: "alerte" })) q.setAttribute(k, v);
+        box.querySelector("svg").prepend(q);
+      }
+      const triolets = [];
+      for (let k = 0; k + 2 < b.length; k++)
+        if (b[k].tri && b[k + 1].tri && b[k + 2].tri) {
+          triolets.push(new V.Tuplet(A.slice(k, k + 3), { bracketed: false, ratioed: false }));
+          new V.Tuplet(B.slice(k, k + 3));
+          k += 2;
+        }
       const mk = (q) => new V.Voice({ num_beats: bt, beat_value: un }).setMode(V.Voice.Mode.SOFT).addTickables(q),
         v1 = mk(A),
         v2 = mk(B);
@@ -1090,6 +1086,7 @@ async function engrave(box, bars, key, time, names) {
       v1.draw(x, st);
       v2.draw(x, tb);
       beams.forEach((q) => q.setContext(x).draw());
+      triolets.forEach((q) => q.setContext(x).draw());
       b.forEach((n, k) => {
         const p = k ? b[k - 1] : prev;
         if (p?.tie) {
@@ -1108,14 +1105,19 @@ async function engrave(box, bars, key, time, names) {
           t.setAttribute("y", y + 137);
           t.setAttribute("text-anchor", "middle");
           t.setAttribute("style", "font:600 12.5px Figtree,sans-serif;stroke:none");
-          t.textContent = nm(n.m);
+          t.textContent = nomNote(n);
           box.querySelector("svg").append(t);
           g.push(t);
+        }
+        if (!n.key && choisir) {
+          g[0]?.classList.add("hit");
+          g[0]?.addEventListener("click", () => choisir(n.id));
         }
         if (n.key)
           g.forEach((e) => {
             e.classList.add("hit");
             e.addEventListener("click", () => {
+              choisir?.(n.id);
               if (!seq) {
                 audio();
                 note(n.m);
@@ -1127,6 +1129,14 @@ async function engrave(box, bars, key, time, names) {
     });
   });
   const svg = box.querySelector("svg");
+  for (const [n, y] of sousTitres) {
+    const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    t.setAttribute("x", Math.max(4, n.el.getAbsoluteX() - 6));
+    t.setAttribute("y", y - 3);
+    t.setAttribute("style", "font:italic 700 13px Figtree,sans-serif;stroke:none");
+    t.textContent = n.partie;
+    svg.append(t);
+  }
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", "Partition et tablature");
   return els;
@@ -1146,7 +1156,7 @@ const light = (i) => {
 async function drawScore() {
   const me = ++job,
     s = SONGS[song],
-    b = parse(s.partition);
+    b = lire(s.partition);
   const e = await engrave("score", b, s.tonalite, s.mesure, $("sNames").checked);
   if (me === job) {
     bars = b;
@@ -1156,9 +1166,9 @@ async function drawScore() {
 function drawSongs() {
   if (!SONGS[song]) song = Object.keys(SONGS)[0];
   const s = SONGS[song],
-    cs = Object.keys(s.sons);
+    cs = accordsDe(lire(s.partition));
   $("sName").textContent = s.titre;
-  $("sInfo").textContent = `${s.auteur}. ${s.niveau}, mesure à ${s.mesure}.` + (cs.length ? ` Accords : ${cs.join(", ")}.` : "");
+  $("sInfo").textContent = `${s.auteur}. ${s.niveau}, ${s.mesure === "libre" ? "rythme libre" : "mesure à " + s.mesure}.` + (cs.length ? ` Accords : ${cs.join(", ")}.` : "");
   $("sDone").checked = fait.has(song);
   $("songs").innerHTML = liste("morceau")
     .map((c) =>
@@ -1184,31 +1194,32 @@ $("sNames").onchange = () => {
   drawScore();
 };
 $("sSpeed").onchange = $("sChord").onchange = () => stopSeq();
-on("sPlay", () => {
-  if (seq) return stopSeq();
-  const s = SONGS[song],
-    q = 60 / (s.tempo * $("sSpeed").value),
-    wc = $("sChord").checked,
+function jouerMorceau(bars, tempo, { sons, repere, fin, boucle }) {
+  const q = 60 / tempo,
     ev = [];
   let t = 0,
     last = null,
     i = 0;
-  const src = bars.length ? bars : parse(s.partition);
-  for (const n of src.flat()) {
-    if (last?.tie) last.d += n.b * q;
-    const tied = last?.tie;
-    const e = { t, d: n.b * q, i: i++, c: wc && n.c ? s.sons[n.c] : null, m: tied ? null : n.m };
+  for (const n of bars.flat()) {
+    const d = duree(n) * q,
+      tied = last?.tie;
+    if (tied) last.d += d;
+    const e = { t, d, i: i++, c: sons && n.c ? sons(n.c) : null, m: tied ? null : n.m };
     ev.push(e);
     last = tied ? Object.assign(last, { tie: n.tie }) : Object.assign(e, { tie: n.tie });
-    t += n.b * q;
+    t += d;
   }
-  playEv(
-    ev,
-    t,
-    light,
-    () => ($("sPlay").textContent = "Écouter"),
-    () => $("sLoop").checked,
-  );
+  playEv(ev, t, repere, fin, boucle);
+}
+on("sPlay", () => {
+  if (seq) return stopSeq();
+  const s = SONGS[song];
+  jouerMorceau(bars.length ? bars : lire(s.partition), s.tempo * $("sSpeed").value, {
+    sons: $("sChord").checked ? (c) => s.sons?.[c] ?? sonsDe(c) : null,
+    repere: light,
+    fin: () => ($("sPlay").textContent = "Écouter"),
+    boucle: () => $("sLoop").checked,
+  });
   $("sPlay").textContent = "Arrêter";
 });
 const EN = { Do: "C", Ré: "D", Mi: "E", Fa: "F", Sol: "G", La: "A", Si: "B" };
@@ -1219,7 +1230,7 @@ const gBars = () => {
       b = n[2].replace("♯", "");
     return `${EN[b]}${n[2].endsWith("♯") ? "#" : ""}${Math.floor(m / 12)}q@${n[0]}.${n[1]}`;
   });
-  return parse(t.slice(0, 4).join(" ") + "|" + t.slice(4).join(" "));
+  return lire(t.slice(0, 4).join(" ") + "|" + t.slice(4).join(" "));
 };
 const drawGS = () => engrave("gScore", gBars(), G[g].tonalite, "4/4", true);
 /* toutes les notes */
@@ -1360,7 +1371,11 @@ function scores() {
     staff(48);
   }
   if (view === "gammes" && premium) drawGS();
+  if (view === "dechiffrer") dechiffrer.dessiner();
 }
+
+/* ---------- déchiffrer ses partitions ---------- */
+const dechiffrer = monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture: () => !!seq, envoyer, note, audio, contexte });
 
 /* ---------- guide ---------- */
 document.querySelectorAll("[data-tab]").forEach((e) => (e.innerHTML = tabHtml(e.dataset.tab)));
@@ -1398,6 +1413,7 @@ const V = [
   ["rythme", "Rythme", "M8 4h8l3 16H5zM12 16l5-10"],
   ["gammes", "Gammes", "M9 18V5l10-2v12M9 18a3 2 0 11-6 0 3 2 0 016 0M19 15a3 2 0 11-6 0 3 2 0 016 0"],
   ["partitions", "Partitions", "M4 7h16M4 11h16M4 15h16M4 19h16M9 17V4l6-1v12"],
+  ["dechiffrer", "Déchiffrer", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 10h10M7 14h6M15.5 14.5a2 1.5 0 103 0 2 1.5 0 10-3 0"],
   ["accordeur", "Accorder", "M3 17a9 9 0 0118 0M12 17l3-7"],
   ["guide", "Guide", "M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"],
 ];

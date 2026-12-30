@@ -38,6 +38,7 @@ model Utilisateur {
   progressions Progression[]
   scores       ScoreChangement[]
   pratiques    JourPratique[]
+  partitions   PartitionPerso[]
 }
 
 // Le navigateur garde un jeton secret ; la base n'en conserve que l'empreinte.
@@ -243,4 +244,23 @@ model JourPratique {
   secondes      Int         @default(0)
 
   @@id([utilisateurId, jour])
+}
+
+// Partition déchiffrée ou écrite par un élève. Privée : aucun autre compte ne peut la lire.
+model PartitionPerso {
+  id            String      @id @default(cuid())
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  titre         String
+  auteur        String?
+  tonalite      String
+  mesure        String
+  // Entre 30 et 240 (vérifié par la base).
+  tempo         Int
+  // Notes au format de public/js/musique.js.
+  partition     String
+  creeLe        DateTime    @default(now())
+  modifieLe     DateTime    @updatedAt
+
+  @@index([utilisateurId, modifieLe])
 }
