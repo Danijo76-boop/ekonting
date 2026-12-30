@@ -1424,3 +1424,44 @@ svg [role="button"]:focus:not(:focus-visible) {
     animation: none;
   }
 }
+
+/* instruments */
+.clavier svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.clavier rect {
+  stroke: #21120e;
+  stroke-width: 1;
+}
+.clavier .blanche {
+  fill: #fff;
+}
+.clavier .noire {
+  fill: #21120e;
+}
+.clavier .active {
+  fill: var(--or);
+}
+.clavier text {
+  font: 600 7px Figtree, sans-serif;
+  fill: #5b4a44;
+}
+.paper .trou {
+  fill: #21120e;
+  stroke: #21120e;
+  stroke-width: 1.2;
+}
+.paper .trou.vide,
+.paper .now .trou.vide,
+.paper .choisie .trou.vide {
+  fill: #fff;
+}
+.schemas .notes {
+  font-weight: 600;
+  padding: 12px 8px;
+}
+#sInstTexte:empty {
+  display: none;
+}

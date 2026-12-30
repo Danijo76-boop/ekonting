@@ -1,6 +1,7 @@
 // Écran « Déchiffrer » : lit une photo, un PDF ou un MusicXML, puis laisse corriger, écouter et enregistrer la partition.
 // Les fichiers sont lus dans le navigateur : ils ne partent jamais vers le serveur.
 import { preparerChant } from "./chant.js";
+import { accordUkulele, allumer, dessinerClavier, INSTRUMENTS, monture, preparerSons, sonner } from "./instruments.js";
 import {
   accordsDe,
   armureDe,
@@ -19,6 +20,7 @@ import {
   mesuresFausses,
   quiChante,
   sigles,
+  nommer,
   nomNote,
   monter,
   ouvrirMxl,
@@ -32,6 +34,10 @@ import {
 
 const $ = (i) => document.getElementById(i);
 const FR = { C: "Do", D: "Ré", E: "Mi", F: "Fa", G: "Sol", A: "La", B: "Si" };
+const joliNote = (pc, armure) => {
+  const n = nommer(pc, armure);
+  return FR[n[0]] + joli(n.slice(1));
+};
 const joli = (c) => c.replace(/b/g, "♭").replace("#", "♯");
 const nomTonalite = (t) => `${FR[t[0]]}${t.includes("b") ? " bémol" : t.includes("#") ? " dièse" : ""} ${t.endsWith("m") ? "mineur" : "majeur"}`;
 const LARGEUR = 2400,
@@ -39,14 +45,14 @@ const LARGEUR = 2400,
 const VIDE = "C5q Rq Rq Rq";
 
 /* Petit schéma d'accord, avec le numéro de la première case quand il est plus haut sur le manche. */
-export function diagramme(nom) {
-  const p = position(nom);
+export function diagramme(nom, p = position(nom)) {
   if (!p) return "";
-  const x = (i) => 26 + i * 14,
+  const cordes = p.cases.length,
+    x = (i) => 26 + i * (70 / (cordes - 1)),
     y = (f) => 24 + (f - p.base + 0.5) * 17;
   let s = `<svg viewBox="0 0 112 104" role="img" aria-label="${joli(nom)} : ${p.cases.map((f) => (f < 0 ? "x" : f)).join(" ")}">`;
   for (let f = 0; f <= 4; f++) s += `<path d="M26 ${24 + f * 17}H96" stroke="currentColor" stroke-width="${f || p.base > 1 ? 1 : 4}"/>`;
-  for (let i = 0; i < 6; i++) s += `<path d="M${x(i)} 24V92" stroke="currentColor" stroke-width="1"/>`;
+  for (let i = 0; i < cordes; i++) s += `<path d="M${x(i)} 24V92" stroke="currentColor" stroke-width="1"/>`;
   if (p.base > 1) s += `<text x="16" y="${y(p.base) + 4}" text-anchor="end" font-size="12" font-weight="700" fill="currentColor">${p.base}</text>`;
   if (p.barre) {
     const i = p.cases.findIndex((f) => f === p.barre);
@@ -63,7 +69,8 @@ export function diagramme(nom) {
   return s + "</svg>";
 }
 
-export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, note, audio }) {
+export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, note, audio, instrument, sonsPrets }) {
+  let mont = monture("guitare", []); // l'instrument choisi, adapté à la voix affichée
   let P = null, // partition ouverte : { id, titre, auteur, tonalite, mesure, tempo, voix: [{ nom, octave, bars }] }
     v = 0, // voix affichée
     bars = [], // ses mesures, les mêmes que P.voix[v].bars
@@ -376,7 +383,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         return b;
       }),
     );
-    $("dHauteur").textContent = !plusieurs ? "" : P.voix[v].octave === 1 ? "Sur la guitare, cette voix sonne à la hauteur où elle est chantée." : P.voix[v].octave === 0 ? "Sur la guitare, cette voix sonne une octave plus bas que le chant." : "";
+    $("dHauteur").textContent = mont.texte ? mont.texte : !plusieurs ? "" : P.voix[v].octave === 1 ? "Sur la guitare, cette voix sonne à la hauteur où elle est chantée." : P.voix[v].octave === 0 ? "Sur la guitare, cette voix sonne une octave plus bas que le chant." : "";
   }
   /* « soprano, alto et basse » */
   const liste = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`);
@@ -408,7 +415,8 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     els[choix]?.forEach((e) => e.classList.add("choisie"));
     const n = plat()[choix];
     if (!n) return;
-    $("dNote").textContent = n.l === "R" ? "Silence" : `${nomNote(n)}, ${["corde de Mi grave", "corde de La", "corde de Ré", "corde de Sol", "corde de Si", "corde de Mi aigu"][n.s]}, ${n.f ? "case " + n.f : "à vide"}`;
+    allumer($("dClavier"), n.m == null ? null : mont.joue(n));
+    $("dNote").textContent = n.l === "R" ? "Silence" : mont.dire ? mont.dire(n) : `${nomNote(n)}, ${["corde de Mi grave", "corde de La", "corde de Ré", "corde de Sol", "corde de Si", "corde de Mi aigu"][n.s]}, ${n.f ? "case " + n.f : "à vide"}`;
     $("dOutils").querySelectorAll("[data-d]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.d === n.d));
     for (const [k, v] of [["dot", n.dot], ["tri", n.tri], ["tie", n.tie], ["silence", n.l === "R"]]) $("dOutils").querySelector(`[data-a="${k}"]`).setAttribute("aria-pressed", !!v); // prettier-ignore
     if (document.activeElement !== $("dAccord")) $("dAccord").value = n.c || "";
@@ -416,6 +424,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
   let dessin = 0;
   async function dessiner() {
     if (!P || $("dAtelier").offsetParent === null) return;
+    mont = monture(instrument(), bars, P.voix[v].octave ?? 0);
     montrerVoix();
     const moi = ++dessin,
       faux = mesuresFausses(bars, P.mesure),
@@ -425,6 +434,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     montrerChanteurs(chanteurs);
     const e = await engrave("dScore", bars, P.tonalite, P.mesure, $("dNoms").checked, {
       alertes: faux,
+      inst: mont,
       chanteurs,
       choisir: (i) => {
         if (enLecture()) return;
@@ -435,13 +445,17 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     if (moi !== dessin) return;
     els = e;
     $("dScore").scrollLeft = defile;
+    dessinerClavier($("dClavier"), mont, bars);
+    preparerSons(mont.id, plat().filter((n) => n.m != null).map(mont.joue)).catch(() => {}); // prêts si l'on touche une note
     $("dFaux").textContent = faux.size
       ? `En jaune : ${faux.size > 1 ? `${faux.size} mesures dont la durée ne tombe pas juste` : "une mesure dont la durée ne tombe pas juste"}. Touchez une note pour la corriger, ou changez la mesure.`
       : "";
     repere();
     const accords = accordsDe(bars),
-      capo = capodastre(accords, armureDe(P.tonalite));
-    $("dAccords").innerHTML = accords.map((c) => `<figure>${diagramme(c)}<figcaption>${joli(c)}</figcaption></figure>`).join("");
+      capo = mont.id === "guitare" && capodastre(accords, armureDe(P.tonalite)),
+      notesDe = (c) => `<p class="notes">${[...new Set((sonsDe(c) ?? []).map((m) => m % 12))].map((pc) => joliNote(pc, armureDe(P.tonalite))).join(" ")}</p>`,
+      vue = { guitare: (c) => diagramme(c), ukulele: (c) => diagramme(c, accordUkulele(c)) }[mont.id] ?? notesDe;
+    $("dAccords").innerHTML = accords.map((c) => `<figure>${vue(c)}<figcaption>${joli(c)}</figcaption></figure>`).join("");
     $("dCapoBloc").hidden = !capo;
     if (capo) {
       $("dCapoTexte").textContent = `Capodastre en case ${capo.case} : vous jouez ces positions plus simples et la guitare sonne dans la bonne tonalité.`;
@@ -474,7 +488,8 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     const n = plat()[choix];
     if (n?.m) {
       audio();
-      note(n.m);
+      if (mont.id === "guitare") note(n.m);
+      else sonner(mont.id, mont.joue(n));
     }
   };
   const ACTIONS = {
@@ -643,7 +658,8 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         ? P.voix.map((x, i) => ({ bars: x.bars, hauteur: (n) => chantee(n, x.octave), chant: chant ? place(i) : undefined })).filter((_, i) => i !== v)
         : [],
       // Chantée ou avec les autres, chaque voix reprend sa hauteur de chant. Seule à la guitare, elle garde celle de la tablature.
-      hauteur = toutes || chant ? (n) => chantee(n, P.voix[v].octave) : undefined;
+      hauteur = toutes || chant ? (n) => chantee(n, P.voix[v].octave) : mont.joue,
+      inst = chant || mont.id === "guitare" ? undefined : mont.id;
     if (chant) {
       const piece = bars,
         essai = (ecoute = {});
@@ -651,13 +667,23 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       try {
         await preparerChant([{ bars, hauteur }, ...autres].flatMap((x) => x.bars.flat().filter((n) => n.m != null).map(x.hauteur)));
       } catch {
-        if (essai === ecoute) dire("Les voix chantées n’ont pas pu se charger. Vérifiez la connexion ou choisissez le son de guitare.", true);
+        if (essai === ecoute) dire("Les voix chantées n’ont pas pu se charger. Vérifiez la connexion ou choisissez le son de l’instrument.", true);
         return void ($("dJouer").textContent = "Écouter");
       }
       if (essai !== ecoute || enLecture()) return;
       if (piece !== bars || $("v-dechiffrer").hidden) return void ($("dJouer").textContent = "Écouter");
     }
+    if (inst) {
+      const piece = bars;
+      try {
+        if (!(await sonsPrets($("dJouer"), inst, [{ bars, hauteur }, ...autres].flatMap((x) => x.bars.flat().filter((n) => n.m != null).map(x.hauteur))))) return;
+      } catch {
+        return dire(`Le son de ${INSTRUMENTS[inst].la} n’a pas pu se charger. Vérifiez la connexion, puis réessayez.`, true);
+      }
+      if (piece !== bars || inst !== instrument() || $("v-dechiffrer").hidden) return;
+    }
     jouerMorceau(bars, (+$("dTempo").value || 80) * $("dVitesse").value, {
+      inst,
       sons: $("dAvec").checked ? sonsDe : null,
       hauteur,
       autres,
@@ -755,5 +781,10 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     if (modifie) e.preventDefault();
   });
   charger();
-  return { dessiner };
+  const changerInstrument = () => {
+    // Choisir un instrument, c'est vouloir l'entendre.
+    $("dSon").value = "instrument";
+    dessiner();
+  };
+  return { dessiner, changerInstrument };
 }

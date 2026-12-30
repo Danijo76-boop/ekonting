@@ -31,7 +31,9 @@ export function pluck(sr, f, sec = 2.6) {
   for (let i = 0, F = sr * 0.1; i < F; i++) o[L - 1 - i] *= i / F;
   return [o, (f * (N + 0.5)) / sr];
 }
-export function note(m, t = 0, v = 0.5) {
+export const note = (m, t = 0, v = 0.5) => pincer(m, t, v);
+/* vers : où envoyer le son, la sortie commune par défaut. */
+export function pincer(m, t, v, vers) {
   const a = audio();
   if (!bufs[m]) {
     const [d, r] = pluck(a.sampleRate, hz(m));
@@ -44,7 +46,7 @@ export function note(m, t = 0, v = 0.5) {
   s.buffer = bufs[m][0];
   s.playbackRate.value = bufs[m][1];
   g.gain.value = v;
-  s.connect(g).connect(out);
+  s.connect(g).connect(vers || out);
   s.start(t || a.currentTime);
   return g;
 }

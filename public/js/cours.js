@@ -1,6 +1,7 @@
 // Écrans du cours. Aucun contenu Premium n'est écrit ici : il vient de /api/cours, qui vérifie l'abonnement.
 import { chanter } from "./chant.js";
 import { monterDechiffrer } from "./dechiffrer.js";
+import { allumer, dessinerClavier, INSTRUMENTS, monture, preparerSons, sonner, trousDe } from "./instruments.js";
 import { accordsDe, duree, lire, nomNote, sonsDe } from "./musique.js";
 import { audio, contexte, hz, note } from "./son.js";
 
@@ -274,8 +275,8 @@ function playEv(ev, len, mark, done, loop) {
         // Les notes chantées se préparent au fil du morceau : les vieux téléphones suivent.
         me.ev.push(setTimeout(() => me.gs.push(chanter(e.m, t, e.d, e.v ?? 1, e.chant)), Math.max(0, (t - 1.5 - a.currentTime) * 1000)));
       else if (e.m != null) {
-        const g = note(e.m, t, e.v ?? 0.6);
-        g.gain.setTargetAtTime(0, t + e.d, 0.06);
+        const g = e.inst ? sonner(e.inst, e.m, t, e.d, e.v ?? 0.6) : note(e.m, t, e.v ?? 0.6);
+        if (!e.inst) g.gain.setTargetAtTime(0, t + e.d, 0.06);
         me.gs.push(g);
       }
       if (e.c) me.gs.push(...chordAt(e.c, t, false, 0.16));
@@ -1011,8 +1012,20 @@ function pastilles({ noms, sigles }, { groupes, muettes }, x, y, place, nouveau)
   if (dire && place > x + dire.length * 7.5) g.append(svgEl("text", { x: x + 2, y: y + 12.5, class: "dire" }, dire));
   return g;
 }
-/* choisir : appelée avec le numéro de la note touchée. alertes : mesures à signaler. chanteurs : { noms, sigles, mesures }. */
-async function engrave(box, bars, key, time, names, { choisir, alertes, chanteurs } = {}) {
+/* Les huit trous d'une flûte à bec, du pouce au petit doigt. */
+function trous(doigte, x, y) {
+  const g = svgEl("g", {});
+  if (!doigte) g.append(svgEl("text", { x, y: y + 30, "text-anchor": "middle", style: "font:600 14px Figtree,sans-serif;stroke:none" }, "–"));
+  else
+    [...doigte].forEach((c, i) => {
+      const cy = y + i * 8.6 + (i ? 4 : 0);
+      g.append(svgEl("circle", { cx: x, cy, r: 3.6, class: c === "1" ? "trou" : "trou vide" }));
+      if (c === "m") g.append(svgEl("path", { d: `M${x} ${cy - 3.6}a3.6 3.6 0 0 0 0 7.2z`, class: "trou" }));
+    });
+  return g;
+}
+/* choisir : appelée avec le numéro de la note touchée. alertes : mesures à signaler. chanteurs : { noms, sigles, mesures }. inst : voir monture(). */
+async function engrave(box, bars, key, time, names, { choisir, alertes, chanteurs, inst = monture("guitare", bars) } = {}) {
   box = $(box);
   if (box.clientWidth < 216) return [];
   // Une mesure trop chargée pour l'écran garde des notes lisibles : la partition défile alors sur le côté.
@@ -1042,7 +1055,12 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
     L.push(b);
     u += need(b);
   }
-  const lh = (names ? 262 : 246) + haut;
+  // Sous la portée : une tablature, les trous de la flûte, ou rien quand le nom des notes suffit.
+  const guitare = inst.id === "guitare",
+    tablature = guitare || !!inst.cordes,
+    lignes = guitare ? 6 : (inst.cordes?.length ?? 6),
+    dessous = tablature ? (lignes - 6) * 13 : inst.trous ? 0 : -72,
+    lh = (names ? 262 : 246) + haut + dessous;
   R.resize(w, lines.length * lh);
   let id = 0,
     prev = null;
@@ -1058,11 +1076,11 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
       const bw = need(b) * fill + (bi ? 0 : head),
         y = li * lh + 18 + haut,
         st = new V.Stave(px, y, bw, { space_above_staff_ln: 4 }),
-        tb = new V.TabStave(px, y + (names ? 128 : 112), bw, { space_above_staff_ln: 2 });
+        tb = new V.TabStave(px, y + (names ? 128 : 112), bw, { space_above_staff_ln: 2, num_lines: lignes });
       px += bw;
       if (!bi) {
-        st.addClef("treble", "default", "8vb").addKeySignature(key);
-        tb.addClef("tab");
+        st.addClef("treble", "default", inst.clef).addKeySignature(key);
+        if (guitare) tb.addClef("tab");
         if (!li && !libre) st.addTimeSignature(time);
       }
       if (b === bars.at(-1)) {
@@ -1070,11 +1088,12 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
         tb.setEndBarType(V.Barline.type.END);
       }
       st.setContext(x).draw();
-      tb.setContext(x).draw();
+      tb.setContext(x);
+      if (tablature) tb.draw();
       const nx = Math.max(st.getNoteStartX(), tb.getNoteStartX());
       st.setNoteStartX(nx);
       tb.setNoteStartX(nx);
-      if (!bi) new V.StaveConnector(st, tb).setType(V.StaveConnector.type.SINGLE_LEFT).setContext(x).draw();
+      if (!bi && tablature) new V.StaveConnector(st, tb).setType(V.StaveConnector.type.SINGLE_LEFT).setContext(x).draw();
       const A = [],
         B = [];
       b.forEach((n, k) => {
@@ -1083,8 +1102,8 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
         const a = new V.StaveNote({ keys: [n.key || "b/4"], duration: D + (n.key ? "" : "r"), auto_stem: true });
         if (n.dot) V.Dot.buildAndAttach([a], { all: true });
         if (n.c) a.addModifier(new V.ChordSymbol().setFontSize(15).addText(n.c.replace(/b/g, "♭").replace("#", "♯")).setHorizontal("left"));
-        const t =
-          n.key && !was ? new V.TabNote({ positions: [{ str: 6 - n.s, fret: n.f }], duration: D }) : new V.GhostNote({ duration: D });
+        const ou = !n.key || was ? null : guitare ? { str: 6 - n.s, fret: n.f } : ((q) => (q ? { str: q.corde + 1, fret: q.texte } : { str: 1, fret: "–" }))(tablature && inst.marque(n));
+        const t = ou ? new V.TabNote({ positions: [ou], duration: D }) : new V.GhostNote({ duration: D });
         if (n.dot && t.addModifier && !(n.key && !was)) V.Dot.buildAndAttach([t]);
         n.el = a;
         n.tb = t;
@@ -1121,7 +1140,7 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
         .joinVoices([v2])
         .format([v1, v2], Math.max(40, px - nx - 22));
       v1.draw(x, st);
-      v2.draw(x, tb);
+      if (tablature) v2.draw(x, tb);
       beams.forEach((q) => q.setContext(x).draw());
       triolets.forEach((q) => q.setContext(x).draw());
       b.forEach((n, k) => {
@@ -1134,7 +1153,12 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
             new V.StaveTie({ last_note: n.el, last_indices: [0] }).setContext(x).draw();
           }
         }
-        const g = [n.el.getSVGElement(), n.key && n.tb.getSVGElement?.()].filter(Boolean);
+        const g = [n.el.getSVGElement(), n.key && tablature && n.tb.getSVGElement?.()].filter(Boolean);
+        if (inst.trous && n.key && !p?.tie) {
+          const t = trous(trousDe(inst.joue(n)), n.el.getAbsoluteX() + 6, y + (names ? 150 : 134));
+          box.querySelector("svg").append(t);
+          g.push(t);
+        }
         els[n.id] = g;
         if (names && n.key) {
           const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
@@ -1157,7 +1181,8 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
               choisir?.(n.id);
               if (!seq) {
                 audio();
-                note(n.m);
+                if (guitare) note(n.m);
+                else sonner(inst.id, inst.joue(n));
               }
             });
           });
@@ -1175,15 +1200,45 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
     svg.append(t);
   }
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Partition et tablature");
+  svg.setAttribute("aria-label", tablature ? "Partition et tablature" : inst.trous ? "Partition et doigtés de flûte" : "Partition");
   return els;
 }
 let song = get("song", ""),
   bars = [],
   els = [],
   job = 0;
+/* ---- instrument : un seul réglage pour les deux écrans de partitions ---- */
+let instrument = INSTRUMENTS[get("instrument")] ? get("instrument") : "guitare",
+  mont = null;
+for (const i of ["sInst", "dInst"]) {
+  $(i).innerHTML = Object.entries(INSTRUMENTS).map(([k, x]) => `<option value="${k}">${x.nom}</option>`).join(""); // prettier-ignore
+  $(i).value = instrument;
+  $(i).onchange = (e) => {
+    stopSeq();
+    put("instrument", (instrument = e.target.value));
+    for (const j of ["sInst", "dInst"]) $(j).value = instrument;
+    if (i === "sInst") drawScore();
+    else dechiffrer.changerInstrument();
+  };
+}
+/* Charge les sons d'un morceau. Rend false si l'on est passé à autre chose entre-temps. */
+let chargement = null;
+async function sonsPrets(bouton, id, hauteurs) {
+  if (!INSTRUMENTS[id].sons) return true;
+  const moi = (chargement = {});
+  audio();
+  bouton.textContent = "Chargement…";
+  try {
+    await preparerSons(id, hauteurs);
+  } finally {
+    bouton.textContent = "Écouter";
+  }
+  return moi === chargement && !seq;
+}
 const light = (i) => {
   document.querySelectorAll("#score .now").forEach((e) => e.classList.remove("now"));
+  const n = i < 0 ? null : bars.flat()[i];
+  allumer($("sClavier"), n?.m != null && mont ? mont.joue(n) : null);
   if (i < 0 || !els[i]) return;
   els[i].forEach((e) => e.classList.add("now"));
   const r = els[i][0]?.getBoundingClientRect();
@@ -1193,9 +1248,14 @@ const light = (i) => {
 async function drawScore() {
   const me = ++job,
     s = SONGS[song],
-    b = lire(s.partition);
-  const e = await engrave("score", b, s.tonalite, s.mesure, $("sNames").checked);
+    b = lire(s.partition),
+    m = monture(instrument, b);
+  const e = await engrave("score", b, s.tonalite, s.mesure, $("sNames").checked, { inst: m });
   if (me === job) {
+    mont = m;
+    $("sInstTexte").textContent = m.texte ?? "";
+    dessinerClavier($("sClavier"), m, b);
+    preparerSons(m.id, b.flat().filter((n) => n.m != null).map(m.joue)).catch(() => {}); // prettier-ignore
     bars = b;
     els = e;
   }
@@ -1204,6 +1264,7 @@ function drawSongs() {
   if (!SONGS[song]) song = Object.keys(SONGS)[0];
   const s = SONGS[song],
     cs = accordsDe(lire(s.partition));
+  $("sPlay").dataset.morceau = song;
   $("sName").textContent = s.titre;
   $("sInfo").textContent = `${s.auteur}. ${s.niveau}, ${s.mesure === "libre" ? "rythme libre" : "mesure à " + s.mesure}.` + (cs.length ? ` Accords : ${cs.join(", ")}.` : "");
   $("sDone").checked = fait.has(song);
@@ -1231,9 +1292,9 @@ $("sNames").onchange = () => {
   drawScore();
 };
 $("sSpeed").onchange = $("sChord").onchange = () => stopSeq();
-/* autres : mélodies des autres voix, plus douces, recalées au début de chaque mesure. hauteur : rend la note à jouer.
+/* inst : instrument, la guitare par défaut. autres : mélodies des autres voix, plus douces, recalées au début de chaque mesure. hauteur : rend la note à jouer.
    chant : place de la voix entre gauche et droite, pour une voix humaine au lieu de la guitare. */
-function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hauteur = (n) => n.m, chant }) {
+function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hauteur = (n) => n.m, chant, inst }) {
   const q = 60 / tempo,
     ev = [];
   let t = 0,
@@ -1243,7 +1304,7 @@ function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hau
     const d = duree(n) * q,
       tied = last?.tie;
     if (tied) last.d += d;
-    const e = { t, d, i: i++, chant, c: sons && n.c ? sons(n.c) : null, m: tied || n.m == null ? null : hauteur(n) };
+    const e = { t, d, i: i++, chant, inst, c: sons && n.c ? sons(n.c) : null, m: tied || n.m == null ? null : hauteur(n) };
     ev.push(e);
     last = tied ? Object.assign(last, { tie: n.tie }) : Object.assign(e, { tie: n.tie });
     t += d;
@@ -1262,7 +1323,7 @@ function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hau
       for (const n of b) {
         const d = duree(n) * q;
         if (avant?.tie) avant.d += d;
-        else if (n.m != null) ev.push((avant = { t: u, d, m: v.hauteur(n), chant: v.chant, v: v.chant == null ? 0.34 : 0.5 }));
+        else if (n.m != null) ev.push((avant = { t: u, d, m: v.hauteur(n), chant: v.chant, inst, v: v.chant == null ? 0.34 : 0.5 }));
         if (n.m == null) avant = null;
         else avant.tie = n.tie;
         u += d;
@@ -1271,10 +1332,19 @@ function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hau
   }
   playEv(ev, total, repere, fin, boucle);
 }
-on("sPlay", () => {
+on("sPlay", async () => {
   if (seq) return stopSeq();
-  const s = SONGS[song];
-  jouerMorceau(bars.length ? bars : lire(s.partition), s.tempo * $("sSpeed").value, {
+  const s = SONGS[song],
+    b = bars.length ? bars : lire(s.partition),
+    m = monture(instrument, b);
+  try {
+    if (!(await sonsPrets($("sPlay"), m.id, b.flat().filter((n) => n.m != null).map(m.joue))) || song !== $("sPlay").dataset.morceau || m.id !== instrument || $("v-partitions").hidden) return; // prettier-ignore
+  } catch {
+    return void ($("sInstTexte").textContent = "Le son de cet instrument n’a pas pu se charger. Vérifiez la connexion, puis réessayez.");
+  }
+  jouerMorceau(b, s.tempo * $("sSpeed").value, {
+    hauteur: m.joue,
+    inst: m.id === "guitare" ? undefined : m.id,
     sons: $("sChord").checked ? (c) => s.sons?.[c] ?? sonsDe(c) : null,
     repere: light,
     fin: () => ($("sPlay").textContent = "Écouter"),
@@ -1435,7 +1505,7 @@ function scores() {
 }
 
 /* ---------- déchiffrer ses partitions ---------- */
-const dechiffrer = monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture: () => !!seq, envoyer, note, audio, contexte });
+const dechiffrer = monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture: () => !!seq, envoyer, note, audio, contexte, instrument: () => instrument, sonsPrets });
 
 /* ---------- guide ---------- */
 document.querySelectorAll("[data-tab]").forEach((e) => (e.innerHTML = tabHtml(e.dataset.tab)));
