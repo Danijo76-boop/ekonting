@@ -148,3 +148,25 @@ describe("voix d'un chœur", () => {
     ]);
   });
 });
+
+describe("qui chante", () => {
+  const v = (nom: string, octave: number, t: string) => ({ nom, octave, bars: M.lire(t) });
+  it("réunit les voix qui ont la même mélodie, à l'octave près, et repère celles qui se taisent", () => {
+    const r = M.quiChante([
+      v("Soprano", 0, "C5h D5h | C5w | E5h~ E5h | G4w"),
+      v("Alto", 0, "A4h B4h | A4w | C5w | Rw"),
+      v("Ténor", 1, "C5h D5h | Rw | E5w | Rw"),
+      v("Basse", 1, "C4h E4h | Rw | E4w"),
+    ]);
+    expect(r).toEqual([
+      { groupes: [[0, 2], [1], [3]], muettes: [] },
+      { groupes: [[0], [1]], muettes: [2, 3] },
+      { groupes: [[0, 2, 3], [1]], muettes: [] },
+      { groupes: [[0]], muettes: [1, 2, 3] },
+    ]);
+  });
+  it("donne une lettre par voix, ou un numéro si deux initiales sont pareilles", () => {
+    expect(M.sigles(["Soprano", "Alto", "Ténor", "Basse"])).toEqual(["S", "A", "T", "B"]);
+    expect(M.sigles(["Voix haute", "Voix basse"])).toEqual(["1", "2"]);
+  });
+});

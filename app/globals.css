@@ -1223,6 +1223,80 @@ svg [role="button"]:focus:not(:focus-visible) {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+/* Une couleur et une lettre par voix, sur les boutons, la légende et la partition. */
+.v0 {
+  --voix: #a8123e;
+}
+.v1 {
+  --voix: #9a5200;
+}
+.v2 {
+  --voix: #0b6b4c;
+}
+.v3 {
+  --voix: #2b4a9b;
+}
+.sigle {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--voix);
+  background: var(--voix);
+  color: #fff;
+  font: 700 13px/1 Figtree, sans-serif;
+}
+.voix .sigle {
+  margin-right: 8px;
+  outline: 1px solid #fff;
+}
+.sigle.muette {
+  background: #fff;
+  color: var(--voix);
+}
+.paire {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 2px solid currentColor;
+  border-radius: 99px;
+}
+.legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.legende > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.paper .pastille circle {
+  fill: var(--voix);
+  stroke: var(--voix);
+  stroke-width: 1.5;
+}
+.paper .pastille text {
+  fill: #fff;
+  stroke: none;
+  font: 700 11px Figtree, sans-serif;
+}
+.paper .muette circle {
+  fill: #fff;
+}
+.paper .muette text {
+  fill: var(--voix);
+}
+.paper .meme {
+  fill: none;
+  stroke: #21120e;
+  stroke-width: 1.5;
+}
+.paper .dire {
+  stroke: none;
+  font: 700 13px Figtree, sans-serif;
+}
 #dHauteur:empty {
   display: none;
 }

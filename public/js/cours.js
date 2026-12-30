@@ -985,8 +985,34 @@ const vex = () =>
     };
     document.head.append(e);
   }));
-/* choisir : appelée avec le numéro de la note touchée. alertes : mesures à signaler. */
-async function engrave(box, bars, key, time, names, { choisir, alertes } = {}) {
+const svgEl = (nom, attributs, texte) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", nom);
+  for (const [k, v] of Object.entries(attributs)) e.setAttribute(k, v);
+  if (texte) e.textContent = texte;
+  return e;
+};
+/* Au-dessus d'une mesure, une pastille par voix : pleine si elle chante, vide si elle se tait, entourées ensemble si la mélodie est la même. */
+function pastilles({ noms, sigles }, { groupes, muettes }, x, y, place, nouveau) {
+  const g = svgEl("g", { class: "chanteurs" }),
+    phrase = [...groupes.map((q) => (q.length > 1 ? "Même mélodie : " : "") + q.map((k) => noms[k]).join(" + ")), ...muettes.map((k) => `${noms[k]} se tait`)];
+  g.append(svgEl("title", {}, phrase.join(" ; ")));
+  for (const q of [...groupes, ...muettes.map((k) => [k])]) {
+    if (q !== groupes[0] && q.length > 1) x += 4;
+    if (q.length > 1) g.append(svgEl("rect", { x: x - 3, y: y - 3, width: q.length * 18 + 4, height: 22, rx: 11, class: "meme" }));
+    for (const k of q) {
+      const p = svgEl("g", { class: `pastille v${k % 4}${muettes.includes(k) ? " muette" : ""}` });
+      p.append(svgEl("circle", { cx: x + 8, cy: y + 8, r: 7.5 }), svgEl("text", { x: x + 8, y: y + 12, "text-anchor": "middle" }, sigles[k]));
+      g.append(p);
+      x += 18;
+    }
+    x += q.length > 1 ? 7 : 3;
+  }
+  const dire = noms.length < 2 || muettes.length || !nouveau ? "" : groupes.length === 1 ? "Même voix" : "Tous";
+  if (dire && place > x + dire.length * 7.5) g.append(svgEl("text", { x: x + 2, y: y + 12.5, class: "dire" }, dire));
+  return g;
+}
+/* choisir : appelée avec le numéro de la note touchée. alertes : mesures à signaler. chanteurs : { noms, sigles, mesures }. */
+async function engrave(box, bars, key, time, names, { choisir, alertes, chanteurs } = {}) {
   box = $(box);
   if (box.clientWidth < 216) return [];
   // Une mesure trop chargée pour l'écran garde des notes lisibles : la partition défile alors sur le côté.
@@ -1002,7 +1028,8 @@ async function engrave(box, bars, key, time, names, { choisir, alertes } = {}) {
   const R = new V.Renderer(box, V.Renderer.Backends.SVG),
     x = R.getContext(),
     head = 90,
-    need = (b) => 28 + b.length * (names ? 37 : 33);
+    haut = chanteurs ? 28 : 0,
+    need = (b) => Math.max(chanteurs ? 24 + chanteurs.noms.length * 23 : 0, 28 + b.length * (names ? 37 : 33));
   const lines = [];
   let L = null,
     u = 0;
@@ -1015,7 +1042,7 @@ async function engrave(box, bars, key, time, names, { choisir, alertes } = {}) {
     L.push(b);
     u += need(b);
   }
-  const lh = names ? 262 : 246;
+  const lh = (names ? 262 : 246) + haut;
   R.resize(w, lines.length * lh);
   let id = 0,
     prev = null;
@@ -1029,7 +1056,7 @@ async function engrave(box, bars, key, time, names, { choisir, alertes } = {}) {
     let px = 0;
     ln.forEach((b, bi) => {
       const bw = need(b) * fill + (bi ? 0 : head),
-        y = li * lh + 18,
+        y = li * lh + 18 + haut,
         st = new V.Stave(px, y, bw, { space_above_staff_ln: 4 }),
         tb = new V.TabStave(px, y + (names ? 128 : 112), bw, { space_above_staff_ln: 2 });
       px += bw;
@@ -1066,6 +1093,12 @@ async function engrave(box, bars, key, time, names, { choisir, alertes } = {}) {
         B.push(t);
         if (n.partie) sousTitres.push([n, y]);
       });
+      if (chanteurs) {
+        const i = bars.indexOf(b),
+          m = chanteurs.mesures[i],
+          etat = (q) => q && JSON.stringify(q);
+        if (m) box.querySelector("svg").append(pastilles(chanteurs, m, px - bw + 6, y - 34, px, !i || !bi || etat(m) !== etat(chanteurs.mesures[i - 1])));
+      }
       if (alertes?.has(bars.indexOf(b))) {
         const q = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         for (const [k, v] of Object.entries({ x: px - bw + 3, y: y + 30, width: bw - 6, height: 60, rx: 4, class: "alerte" })) q.setAttribute(k, v);

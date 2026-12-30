@@ -17,6 +17,8 @@ import {
   lire,
   MESURES,
   mesuresFausses,
+  quiChante,
+  sigles,
   nomNote,
   monter,
   ouvrirMxl,
@@ -352,7 +354,11 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       ...(plusieurs ? P.voix : []).map((x, i) => {
         const b = document.createElement("button"),
           n = mesuresFausses(x.bars, P.mesure).size;
-        b.textContent = x.nom;
+        const sigle = document.createElement("span");
+        sigle.className = `sigle v${i % 4}`;
+        sigle.setAttribute("aria-hidden", "true");
+        sigle.textContent = sigles(P.voix.map((q) => q.nom))[i];
+        b.append(sigle, x.nom);
         if (n) {
           const s = document.createElement("small");
           s.textContent = `${n} à vérifier`;
@@ -372,6 +378,31 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     );
     $("dHauteur").textContent = !plusieurs ? "" : P.voix[v].octave === 1 ? "Sur la guitare, cette voix sonne à la hauteur où elle est chantée." : P.voix[v].octave === 0 ? "Sur la guitare, cette voix sonne une octave plus bas que le chant." : "";
   }
+  /* « soprano, alto et basse » */
+  const liste = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`);
+  /* « 1 à 4, 7 et 9 » */
+  const plages = (l) => {
+    const r = [];
+    for (const i of l) if (r.length && r.at(-1)[1] === i - 1) r.at(-1)[1] = i; else r.push([i, i]); // prettier-ignore
+    return liste(r.flatMap(([a, b]) => (b - a > 1 ? `${a} à ${b}` : a === b ? a : [a, b])));
+  };
+  function montrerChanteurs(c) {
+    $("dChanteurs").hidden = !c;
+    if (!c) return;
+    const n = c.mesures.length,
+      tous = c.mesures.flatMap((m, i) => (m.muettes.length ? [] : [i + 1])),
+      memes = new Map();
+    c.mesures.forEach((m, i) => {
+      for (const g of m.groupes)
+        if (g.length > 1) {
+          const k = g.length === c.noms.length ? "toutes les voix" : liste(g.map((q) => c.noms[q].toLowerCase()));
+          memes.set(k, [...(memes.get(k) || []), i + 1]);
+        }
+    });
+    const mes = (l) => (l.length === n ? "du début à la fin" : `${l.length > 1 ? "aux mesures" : "à la mesure"} ${plages(l)}`);
+    $("dQuiChante").textContent = tous.length ? `Toutes les voix chantent ${mes(tous)}.` : "Les voix ne chantent jamais toutes ensemble.";
+    $("dMeme").textContent = memes.size ? `Même mélodie : ${[...memes].map(([k, l]) => `${k} ${mes(l)}`).join(" ; ")}.` : "Chaque voix a sa propre mélodie : aucune mesure n’est chantée pareil par deux voix.";
+  }
   function repere() {
     document.querySelectorAll("#dScore .choisie").forEach((e) => e.classList.remove("choisie"));
     els[choix]?.forEach((e) => e.classList.add("choisie"));
@@ -388,9 +419,13 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     montrerVoix();
     const moi = ++dessin,
       faux = mesuresFausses(bars, P.mesure),
-      defile = $("dScore").scrollLeft;
+      defile = $("dScore").scrollLeft,
+      noms = P.voix.map((x) => x.nom),
+      chanteurs = P.voix.length > 1 ? { noms, sigles: sigles(noms), mesures: quiChante(P.voix) } : undefined;
+    montrerChanteurs(chanteurs);
     const e = await engrave("dScore", bars, P.tonalite, P.mesure, $("dNoms").checked, {
       alertes: faux,
+      chanteurs,
       choisir: (i) => {
         if (enLecture()) return;
         choix = i;

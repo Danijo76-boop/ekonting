@@ -244,6 +244,41 @@ export const chantee = (n, octave = 0) => n.m + 12 - 12 * octave;
 /* Toutes les voix d'une partition, mesure par mesure, au format attendu par trouverAccords. */
 export const ensemble = (voix) =>
   voix[0].bars.map((_, i) => voix.flatMap((v) => (v.bars[i] ? melodieDe(v.bars[i]).map((e) => ({ ...e, m: chantee(e, v.octave) })) : [])));
+/* Pour chaque mesure : les voix qui chantent, réunies quand elles ont la même mélodie (à l'octave près), et celles qui se taisent. */
+export function quiChante(voix) {
+  const ligne = (v, i) => {
+    const suite = [];
+    let t = 0,
+      tenue = false;
+    for (const n of v.bars[i] ?? []) {
+      const m = n.l === "R" ? null : chantee(n, v.octave || 0),
+        avant = suite.at(-1);
+      if (m !== null && tenue && avant?.[2] === m) avant[1] += duree(n);
+      else if (m !== null) suite.push([t, duree(n), m]);
+      tenue = !!n.tie;
+      t += duree(n);
+    }
+    return suite;
+  };
+  const pareil = (a, b) => a.length === b.length && (b[0][2] - a[0][2]) % 12 === 0 && a.every((n, k) => Math.abs(n[0] - b[k][0]) < 0.02 && Math.abs(n[1] - b[k][1]) < 0.02 && b[k][2] - n[2] === b[0][2] - a[0][2]);
+  return Array.from({ length: Math.max(0, ...voix.map((v) => v.bars.length)) }, (_, i) => {
+    const lignes = voix.map((v) => ligne(v, i)),
+      groupes = [],
+      muettes = [];
+    lignes.forEach((l, k) => {
+      if (!l.length) return muettes.push(k);
+      const g = groupes.find((q) => pareil(lignes[q[0]], l));
+      if (g) g.push(k);
+      else groupes.push([k]);
+    });
+    return { groupes, muettes };
+  });
+}
+/* Une lettre par voix ; un numéro si deux voix ont la même initiale. */
+export function sigles(noms) {
+  const lettres = noms.map((n) => (n || "?")[0].toUpperCase());
+  return new Set(lettres).size === lettres.length ? lettres : noms.map((_, i) => String(i + 1));
+}
 /* Recopie les accords d'une voix sur une autre, au même moment de la mesure. */
 export function copierAccords(modele, bars) {
   bars.forEach((b, i) => {
