@@ -122,7 +122,12 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     c.imageSmoothingQuality = "high";
     return [t, dessin(c, t)];
   };
-  async function* pagesDe(fichier) {
+  /* Plusieurs images choisies ensemble forment une seule partition. */
+  async function* pagesDe(fichiers) {
+    if (fichiers.length === 1) return yield* pagesDuFichier(fichiers[0]);
+    for (const [k, f] of fichiers.entries()) for await (const p of pagesDuFichier(f)) yield { ...p, i: k + 1, n: fichiers.length, total: fichiers.length };
+  }
+  async function* pagesDuFichier(fichier) {
     if (/\.pdf$/i.test(fichier.name) || fichier.type === "application/pdf") {
       const pdfjs = await import("/lib/pdfjs/pdf.min.mjs");
       pdfjs.GlobalWorkerOptions.workerSrc = "/lib/pdfjs/pdf.worker.min.mjs";
@@ -143,13 +148,14 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     const [t] = toileDe(image.width * e, image.height * e, (c, t) => c.drawImage(image, 0, 0, t.width, t.height));
     yield { toile: t, i: 1, n: 1, total: 1 };
   }
-  async function lireImages(fichier, moi) {
+  async function lireImages(fichiers, moi) {
     await demander({ type: "vider" });
     const vues = [];
     let portees = 0,
       notes = 0,
-      limite = 0;
-    for await (const { toile, i, n, total } of pagesDe(fichier)) {
+      limite = 0,
+      coupee = false;
+    for await (const { toile, i, n, total } of pagesDe(fichiers)) {
       if (moi !== travail) return;
       dire(n > 1 ? `Lecture de la page ${i} sur ${n}…` : "Lecture des notes…");
       if (total > n) limite = total;
@@ -157,13 +163,14 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         r = await demander({ type: "page", ...g }, [g.data]);
       portees = Math.max(portees, r.portees);
       notes += r.notes;
+      coupee ||= r.coupee;
       const [petit] = toileDe(1000, (1000 * toile.height) / toile.width, (c, t) => c.drawImage(toile, 0, 0, t.width, t.height));
       vues.push(petit);
       toile.width = 0;
     }
     if (moi !== travail) return;
     if (notes < 4) throw new Error("Aucune portée lisible. Reprenez la photo bien à plat, de près, sans ombre, ou choisissez le PDF d’origine.");
-    source = { genre: "image", portees, vues, limite };
+    source = { genre: "image", portees, vues, limite, coupee };
     $("dVoix").value = "haute";
     await depuisSource(moi);
   }
@@ -195,7 +202,8 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     const n = P.voix.reduce((s, x) => s + mesuresFausses(x.bars, P.mesure).size, 0),
       noms = P.voix.length > 1 ? ` Voix trouvées : ${P.voix.map((x) => x.nom).join(", ")}.` : "";
     dire(
-      (source.limite ? `Seules les ${PAGES_MAX} premières pages sur ${source.limite} ont été lues. ` : "") +
+      (source.coupee ? "Une ligne coupée en bas de l’image n’a pas été lue. " : "") +
+        (source.limite ? `Seules les ${PAGES_MAX} premières pages sur ${source.limite} ont été lues. ` : "") +
         (source.genre === "image"
           ? `Lecture terminée : ${nomTonalite(P.tonalite)}, ${cles(armureDe(P.tonalite))}. Si l’original en montre un autre nombre, changez la tonalité : les notes seront relues${n ? `. ${n} mesure${n > 1 ? "s" : ""} à vérifier, en jaune` : ""}.`
           : "Fichier ouvert.") +
@@ -204,8 +212,9 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
   }
 
   /* ---- fichiers ---- */
-  async function ouvrirFichier(fichier) {
-    const moi = ++travail,
+  async function ouvrirFichier(fichiers) {
+    const [fichier] = fichiers,
+      moi = ++travail,
       nom = fichier.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 100); // prettier-ignore
     stopSeq();
     dire("Ouverture du fichier…");
@@ -213,7 +222,9 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     document.body.setAttribute("aria-busy", "true");
     $("dPortee").innerHTML = '<option value=""></option>';
     try {
-      if (fichier.size > 40e6) throw new Error("Ce fichier dépasse 40 Mo.");
+      if (fichiers.reduce((s, f) => s + f.size, 0) > 40e6) throw new Error("Ce fichier dépasse 40 Mo.");
+      if (fichiers.length > PAGES_MAX) throw new Error(`Choisissez ${PAGES_MAX} images au plus.`);
+      if (fichiers.length > 1 && fichiers.some((f) => !f.type.startsWith("image/"))) throw new Error("Pour lire plusieurs fichiers ensemble, choisissez seulement des images.");
       if (/\.(xml|musicxml|mxl)$/i.test(fichier.name)) {
         const o = new Uint8Array(await fichier.arrayBuffer()),
           t = /\.mxl$/i.test(fichier.name) ? await ouvrirMxl(o) : new TextDecoder(o[0] === 0xfe ? "utf-16be" : o[0] === 0xff ? "utf-16le" : "utf-8").decode(o);
@@ -223,7 +234,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         await depuisSource(moi);
       } else if (/\.json$/i.test(fichier.name)) await importer(await fichier.text());
       else {
-        await lireImages(fichier, moi);
+        await lireImages(fichiers, moi);
         if (P && P.source === source && !P.titre) {
           P.titre = $("dTitre").value = nom;
         }
@@ -628,8 +639,9 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     $("dJouer").textContent = "Arrêter";
   };
   $("dFichier").onchange = (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
+    // Les captures d'une même partition se suivent dans l'ordre de leur nom : la date ou le numéro.
+    const f = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, "fr", { numeric: true }));
+    if (!f.length) return;
     if (modifie && !confirm("La partition ouverte n’est pas enregistrée. L’abandonner ?")) {
       e.target.value = "";
       return;

@@ -8,7 +8,8 @@ onmessage = ({ data: q }) => {
     if (q.type === "page") {
       const p = lirePage({ w: q.w, h: q.h, data: new Uint8Array(q.data) });
       pages.push(p);
-      return postMessage({ id: q.id, portees: Math.max(0, ...systemes(p).map((s) => s.length)), notes: p.portees.reduce((s, x) => s + x.tetes.length, 0) });
+      const portees = Math.max(0, ...systemes(p).map((s) => s.length));
+      return postMessage({ id: q.id, portees, coupee: p.coupee, notes: p.portees.reduce((s, x) => s + x.tetes.length, 0) });
     }
     if (q.type === "voix") {
       const voix = lireVoix(pages, q.choix).map((v) => ({ ...v, mesures: v.mesures.map((m) => ({ ...m, notes: m.notes.map(({ q: _q, ...n }) => n) })) }));
