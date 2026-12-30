@@ -638,16 +638,41 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     });
     $("dJouer").textContent = "Arrêter";
   };
-  $("dFichier").onchange = (e) => {
+  function recevoir(fichiers) {
     // Les captures d'une même partition se suivent dans l'ordre de leur nom : la date ou le numéro.
-    const f = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, "fr", { numeric: true }));
+    const f = [...fichiers].sort((a, b) => a.name.localeCompare(b.name, "fr", { numeric: true }));
     if (!f.length) return;
     if (modifie && !confirm("La partition ouverte n’est pas enregistrée. L’abandonner ?")) {
-      e.target.value = "";
+      $("dFichier").value = "";
       return;
     }
     ouvrirFichier(f);
-  };
+  }
+  $("dFichier").onchange = (e) => recevoir(e.target.files);
+
+  /* ---- glisser-déposer : partout sur l'écran Déchiffrer ---- */
+  const ecran = $("v-dechiffrer"),
+    porteFichier = (e) => !!e.dataTransfer?.types.includes("Files"),
+    pret = () => !ecran.hidden && !$("dFichier").disabled,
+    survol = (oui) => $("dDepot").classList.toggle("survol", oui);
+  addEventListener("dragover", (e) => {
+    if (!porteFichier(e)) return;
+    // Sans cela, un fichier lâché à côté remplacerait la page et le travail en cours.
+    e.preventDefault();
+    e.dataTransfer.dropEffect = pret() ? "copy" : "none";
+    survol(pret());
+  });
+  addEventListener("dragleave", (e) => {
+    if (!e.relatedTarget) survol(false);
+  });
+  addEventListener("drop", (e) => {
+    if (!porteFichier(e)) return;
+    e.preventDefault();
+    survol(false);
+    if (!pret()) return;
+    $("dDepot").scrollIntoView({ block: "center" });
+    recevoir(e.dataTransfer.files);
+  });
   $("dEcrire").onclick = () => {
     if (modifie && !confirm("La partition ouverte n’est pas enregistrée. L’abandonner ?")) return;
     travail++;

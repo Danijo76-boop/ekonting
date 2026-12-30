@@ -1131,6 +1131,26 @@ svg [role="button"]:focus:not(:focus-visible) {
   display: block;
   font-weight: 400;
 }
+/* Le cadre n'apparaît que là où l'on peut glisser un fichier : avec une souris. */
+.depot .souris {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .depot {
+    display: grid;
+    gap: 16px;
+    padding: 24px;
+    border: 2px dashed var(--soft);
+    border-radius: 12px;
+  }
+  .depot .souris {
+    display: block;
+  }
+}
+.depot.survol {
+  border: 2px solid var(--accent);
+  background: var(--card);
+}
 #dFichier:focus-visible + button,
 .row:has(#dFichier:focus-visible) label {
   outline: 3px solid var(--or);
