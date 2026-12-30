@@ -259,6 +259,8 @@ model PartitionPerso {
   tempo         Int
   // Notes au format de public/js/musique.js.
   partition     String
+  // Toutes les voix d'un chœur, la première comprise : [{ nom, octave, partition }].
+  voix          Json?
   creeLe        DateTime    @default(now())
   modifieLe     DateTime    @updatedAt
 

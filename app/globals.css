@@ -1186,3 +1186,23 @@ svg [role="button"]:focus:not(:focus-visible) {
 #v-dechiffrer [hidden] {
   display: none;
 }
+.voix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.voix button {
+  border-radius: 12px;
+}
+.voix small {
+  display: block;
+  font-weight: 400;
+}
+@media (max-width: 640px) {
+  .voix {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+#dHauteur:empty {
+  display: none;
+}

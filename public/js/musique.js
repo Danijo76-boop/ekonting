@@ -239,6 +239,27 @@ function melodieDe(b) {
     return n.l === "R" ? [] : [e];
   });
 }
+/* Hauteur réellement chantée d'une note, quand la voix a été montée de « octave » octaves pour tenir sur le manche. */
+export const chantee = (n, octave = 0) => n.m + 12 - 12 * octave;
+/* Toutes les voix d'une partition, mesure par mesure, au format attendu par trouverAccords. */
+export const ensemble = (voix) =>
+  voix[0].bars.map((_, i) => voix.flatMap((v) => (v.bars[i] ? melodieDe(v.bars[i]).map((e) => ({ ...e, m: chantee(e, v.octave) })) : [])));
+/* Recopie les accords d'une voix sur une autre, au même moment de la mesure. */
+export function copierAccords(modele, bars) {
+  bars.forEach((b, i) => {
+    let t = 0;
+    const debuts = b.map((n) => ((t += duree(n)), delete n.c, t - duree(n)));
+    t = 0;
+    for (const n of modele[i] ?? []) {
+      if (n.c) {
+        const quand = t; // prettier-ignore
+        const k = debuts.findIndex((q, j) => q >= quand - 0.02 && b[j].l !== "R");
+        if (k >= 0 && !b[k].c) b[k].c = n.c;
+      }
+      t += duree(n);
+    }
+  });
+}
 /* Majeur ou mineur : la dernière note, ou la dernière basse, tranche. */
 export function devinerTonalite(bars, voix, armure) {
   const dernier = voix?.findLast((v) => v?.length),
@@ -265,12 +286,14 @@ export function devinerMesure(bars) {
   }
   return { 2: "2/4", 4: "4/4" }[t] ?? "libre";
 }
-/* Ramène la mélodie dans les notes de la guitare, par octaves entières. */
-export function ramener(bars) {
+/* Une voix d'homme montée d'une octave sur la portée de guitare sonne à la hauteur où elle est chantée. */
+const vise = (nom) => (/^(ténor|basse|hommes|baryton)/i.test(nom || "") ? 1 : 0);
+/* Ramène la mélodie dans les notes de la guitare, par octaves entières. voulu : octaves à ajouter si le manche le permet. */
+export function ramener(bars, voulu = 0) {
   const m = bars.flat().filter((n) => n.l !== "R").map((n) => n.m); // prettier-ignore
   if (!m.length) return 0;
   const [a, b] = [Math.min(...m), Math.max(...m)],
-    k = a < GRAVE ? Math.ceil((GRAVE - a) / 12) : b > AIGU ? -Math.ceil((b - AIGU) / 12) : 0;
+    k = voulu && a + 12 * voulu >= GRAVE && b + 12 * voulu <= AIGU ? voulu : a < GRAVE ? Math.ceil((GRAVE - a) / 12) : b > AIGU ? -Math.ceil((b - AIGU) / 12) : 0;
   if (k)
     for (const n of bars.flat()) {
       n.o += k;
@@ -286,8 +309,8 @@ export function ramener(bars) {
 }
 
 /* ---- depuis la lecture d'une image (public/js/lecture.js) ---- */
-export function depuisLecture(mesures) {
-  const bars = mesures.map((x) =>
+const enNotes = (mesures) =>
+  mesures.map((x) =>
     x.notes.map((n) =>
       calculer(
         n.silence
@@ -296,21 +319,34 @@ export function depuisLecture(mesures) {
       ),
     ),
   );
-  const voix = mesures.map((x) => x.voix);
+export const depuisLecture = (mesures) => {
+  const { voix, ...r } = depuisVoix([{ nom: "", mesures }]);
+  return { ...r, bars: voix[0].bars };
+};
+/* lues : [{ nom, mesures }], une entrée par voix. */
+export function depuisVoix(lues) {
+  const mesures = lues[0].mesures,
+    bars = enNotes(mesures),
+    voix = mesures.map((x) => x.voix);
   const armures = {};
   for (const x of mesures) armures[x.armure] = (armures[x.armure] || 0) + 1;
   const armure = +(Object.entries(armures).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0);
   const mesure = devinerMesure(bars),
     tonalite = devinerTonalite(bars, voix, armure);
-  ramener(bars);
-  trouverAccords(bars, voix, tonalite, mesure);
-  return { bars, tonalite, mesure };
+  const V = lues.map((v, i) => {
+    const b = i ? enNotes(v.mesures) : bars;
+    const octave = ramener(b, vise(v.nom));
+    trouverAccords(b, voix, tonalite, mesure);
+    return { nom: v.nom, bars: b, octave };
+  });
+  return { voix: V, tonalite, mesure };
 }
 
 /* ---- MusicXML : doc est un document XML déjà analysé ---- */
 const TYPES = { whole: "w", half: "h", quarter: "q", eighth: "e", "16th": "s" },
   SORTES = { major: "", minor: "m", dominant: "7", "minor-seventh": "m7", "major-seventh": "maj7", diminished: "dim", "suspended-fourth": "sus4", "suspended-second": "sus2", "half-diminished": "m7b5", "major-sixth": "6" }; // prettier-ignore
-export function depuisMusicXML(doc, rang = 0) {
+/* numero : voix lue dans la portée. grave : note du bas des accords. complet : garde les mesures vides, pour aligner les voix. */
+export function depuisMusicXML(doc, rang = 0, { numero = null, grave = false, complet = false, nom = "" } = {}) {
   const parts = [...doc.querySelectorAll("part")];
   if (!parts.length) throw new Error("Ce fichier ne contient pas de partition.");
   const txt = (e, s) => e.querySelector(s)?.textContent.trim(),
@@ -332,7 +368,7 @@ export function depuisMusicXML(doc, rang = 0) {
     tempo ??= +me.querySelector("sound[tempo]")?.getAttribute("tempo") || null;
     const b = [];
     let accord = null,
-      premiere = null;
+      premiere = numero;
     for (const e of me.children) {
       if (e.tagName === "harmony") {
         const s = txt(e, "root-step"),
@@ -348,7 +384,7 @@ export function depuisMusicXML(doc, rang = 0) {
       if (Math.abs(alt) > 1) ignorees++;
       if (e.querySelector("chord")) {
         const p = b.at(-1);
-        if (p && n.l !== "R" && calculer({ ...n, d: "q" }).m > p.m) calculer(Object.assign(p, n));
+        if (p && n.l !== "R" && calculer({ ...n, d: "q" }).m > p.m !== grave) calculer(Object.assign(p, n));
         continue;
       }
       const type = TYPES[txt(e, "type")];
@@ -362,14 +398,45 @@ export function depuisMusicXML(doc, rang = 0) {
       accord = null;
       b.push(calculer(n));
     }
+    if (!b.length && complet) b.push(calculer({ l: "R", a: "", o: 0, ...({ 2: { d: "h" }, 3: { d: "h", dot: true } }[mesure ? tempsDe(mesure) : 4] ?? { d: "w" }) }));
     if (b.length) bars.push(b);
   }
   if (!bars.length) throw new Error("Aucune note trouvée dans cette portée.");
   if (!MESURES.includes(mesure)) mesure = devinerMesure(bars);
   const tonalite = mineur === null ? devinerTonalite(bars, null, armure) : tonaliteDe(armure, mineur);
-  ramener(bars);
+  const octave = ramener(bars, vise(nom));
   if (!accordsDe(bars).length) trouverAccords(bars, voix, tonalite, mesure);
-  return { bars, tonalite, mesure, tempo, titre: txt(doc, "work-title") || txt(doc, "movement-title"), portees: portees.length, ignorees };
+  return { bars, octave, tonalite, mesure, tempo, titre: txt(doc, "work-title") || txt(doc, "movement-title"), portees: portees.length, ignorees };
+}
+/* Toutes les voix d'un MusicXML : null quand il n'y en a qu'une, ou trop pour un chœur. */
+export function voixMusicXML(doc) {
+  const V = [];
+  let rang = 0;
+  for (const p of doc.querySelectorAll("part")) {
+    const nom = [...doc.querySelectorAll("score-part")].find((q) => q.id === p.id)?.querySelector("part-name")?.textContent.trim();
+    const total = +(p.querySelector("attributes staves")?.textContent || 1);
+    for (let k = 1; k <= total; k++, rang++) {
+      const N = [...p.querySelectorAll("note")].filter((e) => e.querySelector("pitch") && !e.querySelector("grace") && +(e.querySelector("staff")?.textContent || 1) === k),
+        numeros = [...new Set(N.map((e) => e.querySelector("voice")?.textContent.trim() || "1"))].sort((a, b) => a - b),
+        accords = N.filter((e) => e.querySelector("chord")).length;
+      if (!N.length) continue;
+      if (numeros.length > 1) numeros.slice(0, 2).forEach((numero) => V.push({ rang, numero, nom: "" }));
+      else if (accords > (N.length - accords) * 0.4) V.push({ rang, numero: numeros[0], nom: "" }, { rang, numero: numeros[0], grave: true, nom: "" });
+      else V.push({ rang, numero: numeros[0], nom });
+    }
+  }
+  if (V.length < 2 || V.length > 8) return null;
+  const choeur = ["Soprano", "Alto", "Ténor", "Basse"];
+  let commun = null;
+  const voix = V.map(({ rang, numero, grave, nom }, i) => {
+    const affiche = V.length === 4 ? choeur[i] : (nom || `Voix ${i + 1}`).slice(0, 40),
+      r = depuisMusicXML(doc, rang, { numero, grave, complet: true, nom: affiche });
+    commun ??= r;
+    return { nom: affiche, bars: r.bars, octave: r.octave };
+  });
+  if (!doc.querySelector("harmony")) trouverAccords(voix[0].bars, ensemble(voix), commun.tonalite, commun.mesure);
+  for (const v of voix.slice(1)) copierAccords(voix[0].bars, v.bars);
+  return { ...commun, voix };
 }
 /* .mxl : archive ZIP qui contient le MusicXML. */
 export async function ouvrirMxl(octets) {

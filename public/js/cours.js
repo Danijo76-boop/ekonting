@@ -270,7 +270,7 @@ function playEv(ev, len, mark, done, loop) {
     for (const e of ev) {
       const t = t0 + e.t;
       if (e.m != null) {
-        const g = note(e.m, t, 0.6);
+        const g = note(e.m, t, e.v ?? 0.6);
         g.gain.setTargetAtTime(0, t + e.d, 0.06);
         me.gs.push(g);
       }
@@ -1194,7 +1194,8 @@ $("sNames").onchange = () => {
   drawScore();
 };
 $("sSpeed").onchange = $("sChord").onchange = () => stopSeq();
-function jouerMorceau(bars, tempo, { sons, repere, fin, boucle }) {
+/* autres : mélodies des autres voix, plus douces, recalées au début de chaque mesure. hauteur : rend la note à jouer. */
+function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hauteur = (n) => n.m }) {
   const q = 60 / tempo,
     ev = [];
   let t = 0,
@@ -1204,12 +1205,33 @@ function jouerMorceau(bars, tempo, { sons, repere, fin, boucle }) {
     const d = duree(n) * q,
       tied = last?.tie;
     if (tied) last.d += d;
-    const e = { t, d, i: i++, c: sons && n.c ? sons(n.c) : null, m: tied ? null : n.m };
+    const e = { t, d, i: i++, c: sons && n.c ? sons(n.c) : null, m: tied || n.m == null ? null : hauteur(n) };
     ev.push(e);
     last = tied ? Object.assign(last, { tie: n.tie }) : Object.assign(e, { tie: n.tie });
     t += d;
   }
-  playEv(ev, t, repere, fin, boucle);
+  const total = t,
+    debuts = [];
+  t = 0;
+  for (const b of bars) {
+    debuts.push(t);
+    for (const n of b) t += duree(n) * q;
+  }
+  for (const v of autres) {
+    let avant = null;
+    v.bars.slice(0, bars.length).forEach((b, k) => {
+      let u = debuts[k];
+      for (const n of b) {
+        const d = duree(n) * q;
+        if (avant?.tie) avant.d += d;
+        else if (n.m != null) ev.push((avant = { t: u, d, m: v.hauteur(n), v: 0.34 }));
+        if (n.m == null) avant = null;
+        else avant.tie = n.tie;
+        u += d;
+      }
+    });
+  }
+  playEv(ev, total, repere, fin, boucle);
 }
 on("sPlay", () => {
   if (seq) return stopSeq();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONTENUS } from "@/prisma/contenu.mjs";
-import { lirePage, melodie } from "@/public/js/lecture.js";
+import { lirePage, lireVoix, melodie } from "@/public/js/lecture.js";
 import * as M from "@/public/js/musique.js";
 
 type Morceau = { titre: string; donnees: { partition: string; tonalite: string; mesure: string; sons?: Record<string, number[]> } };
@@ -109,5 +109,42 @@ describe("lecture d'une image", () => {
   });
   it("une page blanche ne donne rien", () => {
     expect(lirePage({ w: 600, h: 400, data: new Uint8Array(240000).fill(255) }).portees).toHaveLength(0);
+  });
+});
+
+describe("voix d'un chœur", () => {
+  const n = (x: number, lettre: string, o: number, d: string) => ({ x, lettre, a: 0, o, d, point: false });
+  it("ramène chaque voix sur le manche et garde sa hauteur chantée", () => {
+    const voix = [{ t: 0, d: 4, m: 60 }];
+    const r = M.depuisVoix([
+      { nom: "Soprano", mesures: [{ armure: 0, voix, notes: [n(0, "G", 4, "w")] }] },
+      { nom: "Basse", mesures: [{ armure: 0, voix, notes: [n(0, "C", 3, "w")] }] },
+    ] as never);
+    expect(r.voix.map((v: { nom: string; octave: number; bars: never }) => [v.nom, v.octave, M.ecrire(v.bars).replace(/\[.*?\]/, "")])).toEqual([
+      ["Soprano", 0, "G4w"],
+      ["Basse", 1, "C4w"],
+    ]);
+    expect(r.voix.map((v: { nom: string; octave: number; bars: never }) => M.chantee(v.bars[0][0], v.octave))).toEqual([67, 48]);
+  });
+  it("recopie les accords au même moment", () => {
+    const b = M.lire("C4h E4q F4q");
+    M.copierAccords(M.lire("[C]G4q G4q [F]A4h"), b);
+    expect(M.ecrire(b)).toBe("[C]C4h [F]E4q F4q");
+  });
+  it("sépare deux voix écrites sur la même portée", () => {
+    const im = page([{ x: 260, pas: 4 }, { x: 420, pas: 5 }, { x: 760, pas: 6 }, { x: 920, pas: 4 }], [620]); // prettier-ignore
+    // Seconde voix : mêmes têtes, plus bas, hampe vers le bas.
+    const bas = page([{ x: 260, pas: 0 }, { x: 420, pas: 1 }, { x: 760, pas: 2 }, { x: 920, pas: 0 }], [620]); // prettier-ignore
+    const { w, h } = im;
+    for (const [x, pas] of [[260, 0], [420, 1], [760, 2], [920, 0]]) { // prettier-ignore
+      const cy = 280 - pas * 10;
+      for (let y = cy - 14; y <= cy + 14; y++) for (let k = x - 14; k <= x + 10; k++) im.data[y * w + k] = Math.min(im.data[y * w + k], bas.data[y * w + k]);
+      for (let y = cy + 2; y < Math.min(h, cy + 70); y++) for (const k of [x - 13, x - 12]) im.data[y * w + k] = 0;
+    }
+    const v = lireVoix([lirePage(im)]);
+    expect(v.map((q) => [q.nom, q.mesures.map((m: { notes: unknown }) => (m.notes as { lettre: string; o: number }[]).map((x) => x.lettre + x.o).join(" ")).join(" | ")])).toEqual([
+      ["Voix haute", "B4 C5 | D5 B4"],
+      ["Voix basse", "E4 F4 | G4 E4"],
+    ]);
   });
 });

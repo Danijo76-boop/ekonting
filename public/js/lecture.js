@@ -180,14 +180,14 @@ export function lirePage(img) {
     }
   };
   // Meilleure hampe dans une bande de colonnes.
-  const hampe = (x, y, s) => {
+  const hampe = (x, y, s, mini = 2.1) => {
     let m = { n: 0, x };
     const [a, b] = s < 0 ? [0.35, 0.85] : [-0.85, -0.35];
     for (let q = R(x + a * d); q <= R(x + b * d); q++) {
       const n = trait(q, R(y + s * 0.1 * d), s);
       if (n > m.n + 1) m = { n, x: q };
     }
-    return m.n >= 2.1 * d ? { x: m.x, y: R(y + s * 0.1 * d) + s * m.n, s } : null;
+    return m.n >= mini * d ? { x: m.x, y: R(y + s * 0.1 * d) + s * m.n, s } : null;
   };
   const ellipse = (a, b, rot, r0 = 0) => {
     const pts = [];
@@ -203,7 +203,7 @@ export function lirePage(img) {
   const rot = -0.42,
     PLEIN = ellipse(0.6 * d, 0.4 * d, rot),
     BORD = ellipse(0.66 * d, 0.46 * d, rot, 0.62),
-    BORDS = [BORD, ellipse(0.76 * d, 0.5 * d, -0.62, 0.62)].map((b) => [b, b.filter(([x]) => Math.abs(x) > 0.38 * d)]),
+    BORDS = [BORD, ellipse(0.76 * d, 0.5 * d, -0.62, 0.62), ellipse(0.8 * d, 0.47 * d, -0.5, 0.74)].map((b) => [b, b.filter(([x]) => Math.abs(x) > 0.38 * d)]),
     COEUR = ellipse(0.4 * d, 0.15 * d, rot - 0.15),
     RONDE = ellipse(0.86 * d, 0.5 * d, 0, 0.66),
     CRONDE = ellipse(0.24 * d, 0.3 * d, 0);
@@ -245,9 +245,11 @@ export function lirePage(img) {
               if (!m || s > m.s) m = { x, y, pas, s, t: "plein" };
             }
           } else {
-            const [b, cotes] = BORDS.map(([bord, c]) => [part(B, bord, x, y), part(N, c, x, y)]).sort((a, b) => Math.min(b[0], b[1] + 0.14) - Math.min(a[0], a[1] + 0.14))[0];
+            const [b, cotes, fine] = BORDS.map(([bord, c], i) => [part(B, bord, x, y), part(N, c, x, y), i === 2]).sort((a, b) => Math.min(b[0], b[1] + 0.14) - Math.min(a[0], a[1] + 0.14))[0];
             if (
               b > 0.8 &&
+              // Tête ouverte et fine : le cœur doit être vide, et ce n'est pas une ronde.
+              (!fine || (part(N, COEUR, x, y) < 0.06 && part(N, RONDE, x, y) < 0.6 && !blanc(R(x + 0.66 * d), R(y - 0.3 * d)))) &&
               cotes > 0.66 &&
               pas < 13 &&
               part(N, COEUR, x, y) < ((pas > 9 || pas < -1) && pas % 2 === 0 ? 0.66 : 0.42) &&
@@ -286,8 +288,10 @@ export function lirePage(img) {
       } else if (![-1, 1].every((s) => !noir(N, R(c.x + s * 1.15 * d), c.y) && !noir(N, R(c.x + s * 1.15 * d), R(c.y + 0.2 * d)))) continue;
       if (T.some((q) => Math.abs(q.x - c.x) < 0.75 * d && Math.abs(q.y - c.y) < 0.8 * d && (Math.abs(q.pas - c.pas) < 2))) continue;
       if (c.t !== "ronde") {
-        c.haut = hampe(c.x, c.y, -1);
-        c.bas = hampe(c.x, c.y, 1);
+        // Une blanche bien nette hors de la portée a souvent une hampe courte.
+        const mini = c.t === "creux" && c.s > 0.9 && (c.pas > 8 || c.pas < 0) ? 1.6 : 2.1;
+        c.haut = hampe(c.x, c.y, -1, mini);
+        c.bas = hampe(c.x, c.y, 1, mini);
         if (!c.haut && !c.bas) continue;
       }
       T.push(c);
@@ -297,6 +301,12 @@ export function lirePage(img) {
       const c = T[i];
       if (c.t === "ronde") continue;
       const autre = T.find((q) => q !== c && q.t === "plein" && ((c.bas && q.haut && Math.abs(c.bas.x - q.haut.x) < 0.3 * d && q.y - c.y > 1.9 * d && q.haut.y < c.y + 0.7 * d && c.bas.y > q.y - 0.8 * d) || (c.haut && q.bas && Math.abs(c.haut.x - q.bas.x) < 0.3 * d && c.y - q.y > 1.9 * d && q.bas.y > c.y - 0.7 * d && c.haut.y < q.y + 0.8 * d)));
+      // Le creux entre la hampe et le crochet d'une croche ressemble à une blanche.
+      const crochet = c.t === "creux" && !c.bas && T.some((q) => q.t === "plein" && q.bas && Math.abs(q.x - c.x) < 0.9 * d && q.bas.y > c.y && c.y - q.y > d && c.haut.y < q.y + d);
+      if (crochet) {
+        T.splice(i, 1);
+        continue;
+      }
       if (autre && (c.t === "creux" || c.s < autre.s)) T.splice(i, 1);
     }
     p.tetes = T.sort((a, b) => a.x - b.x);
@@ -396,7 +406,7 @@ export function lirePage(img) {
         bd = encre(s, 0.62, 1, 0.86, 1);
       if (hg > 0.25 && hd < 0.2 && bd > 0.25 && bg < 0.35) return "n";
       if (hg > 0.25 && encre(s, 0.5, 1, 0, 0.32) < 0.22 && encre(s, 0.5, 1, 0.45, 0.95) > 0.2) return "b";
-      if (s.h > 2.2) return "#";
+      if (s.h > 2.2) return s.l < 0.78 ? "n" : "#";
       return null;
     };
     /* armure : altérations serrées juste après la clé */
@@ -547,49 +557,62 @@ const altere = (armure, lettre) => (armure > 0 ? ("FCGDAEB".slice(0, armure).inc
 
 /* Rend [{ x, t, notes: [{ d, point, lie, hauteur | silence }], voix: [{ t, m, d }] }] : une entrée par mesure.
    armure : dièses (+) ou bémols (-) à la clé, quand l'élève corrige la lecture.
-   rang : portée lue dans chaque système. basse : lit la voix du bas quand deux voix partagent la portée. */
-export function melodie(r, { rang = 0, basse = false, armure = null } = {}) {
+   rang : portée lue dans chaque système. basse : lit la voix du bas quand deux voix partagent la portée.
+   choix : à la place, rend { rang, basse, octave } pour chaque système. Les mesures vides sont alors gardées, pour que les voix restent alignées. */
+export function melodie(r, { rang = 0, basse: bas = false, armure = null, choix = null } = {}) {
   const mesures = [];
   for (const s of systemes(r)) {
     if (armure !== null) s.armure = armure;
-    const p = s[Math.min(rang, s.length - 1)],
+    const c = choix ? choix(s) : { rang, basse: bas },
+      { basse, octave = 0 } = c,
+      p = s[Math.min(c.rang, s.length - 1)],
       d = r.d;
     const nommer = (p, t, memoire) => {
       const base = p.cleLue === "fa" ? 2 * 7 + 4 : 4 * 7 + 2, // Sol2 ou Mi4 sur la ligne du bas
         n = base + t.pas,
         lettre = LETTRES[n % 7],
-        o = Math.floor(n / 7);
+        o = Math.floor(n / 7) + octave;
       let a = altere(s.armure, lettre);
       if (t.alt) memoire[n] = t.alt === "#" ? 1 : t.alt === "b" ? -1 : 0;
       if (n in memoire) a = memoire[n];
       return { lettre, a, o, m: DEMI[n % 7] + a + 12 * (o + 1) };
     };
-    const bornes = [p.debut, ...p.barres.filter((x) => x < p.x1 - 0.5 * d), p.x1 + 2 * d];
+    // Clés, armures et barres sont alignées d'une portée à l'autre : la portée du haut sert de repère.
+    const debut = Math.min(Math.max(...s.map((q) => q.debut)), ...s.flatMap((q) => q.tetes.map((t) => t.x - 0.7 * d))),
+      barres = choix ? s[0].barres.map((x) => p.barres.find((y) => Math.abs(x - y) < 1.5 * d) ?? x) : p.barres;
+    const bornes = [Math.max(p.debut, debut), ...barres.filter((x) => x < p.x1 - 0.5 * d), p.x1 + 2 * d];
     for (let i = 0; i + 1 < bornes.length; i++) {
       const [x0, x1] = [bornes[i], bornes[i + 1]],
         dans = (q) => q.x > x0 && q.x < x1,
         T = p.tetes.filter(dans);
-      if (!T.length && !p.silences.some(dans)) continue;
+      if (!T.length && !p.silences.some(dans) && !(choix && s.some((q) => q.tetes.some(dans) || q.silences.some(dans)))) continue;
       const cols = [];
       for (const t of T) {
         const c = cols.find((c) => Math.abs(c.x - t.x) < 0.95 * d);
         if (c) c.t.push(t);
         else cols.push({ x: t.x, t: [t] });
       }
-      const deux = T.some((t) => t.haut && !t.bas) && T.some((t) => t.bas && !t.haut) && cols.filter((c) => c.t.length > 1).length >= cols.length * 0.4;
+      for (const c of cols) c.t.sort((a, b) => b.pas - a.pas);
+      const partagee = T.some((t) => t.haut && !t.bas) && T.some((t) => t.bas && !t.haut) && cols.filter((c) => c.t.length > 1).length >= cols.length * 0.4;
+      // Une ronde tenue sous (ou sur) une voix qui bouge : elle remplit la mesure de sa voix à elle seule.
+      const tenue = cols.length > 1 && T.filter((t) => t.t === "ronde").length === 1 && T.find((t) => t.t === "ronde"),
+        autres = T.filter((t) => t !== tenue),
+        tenueBasse = tenue && tenue.pas < autres.reduce((a, t) => a + t.pas, 0) / autres.length;
+      const construire = (deux) => {
       const memoire = {},
         notes = [];
       for (const c of cols) {
-        c.t.sort((a, b) => b.pas - a.pas);
         const noms = new Map(c.t.map((t) => [t, nommer(p, t, memoire)]));
-        const t = basse ? c.t.at(-1) : c.t[0];
+        const L = tenue ? c.t.filter((t) => (t === tenue) === (basse === tenueBasse)) : c.t,
+          t = basse ? L.at(-1) : L[0];
+        if (!t) continue;
         // À deux voix, une note isolée dont la hampe va du mauvais côté appartient à l'autre voix.
-        if (deux && c.t.length === 1 && t.t !== "ronde" && !(basse ? t.db : t.dh)) continue;
+        if (deux && !tenue && c.t.length === 1 && t.t !== "ronde" && !(basse ? t.db : t.dh)) continue;
         const D = t.t === "ronde" ? "w" : (basse ? t.db || t.dh : t.dh || t.db) || "q";
         const jumeau = c.t.length > 1 && t.dh && t.db && t.t === "plein";
         notes.push({ q: (basse ? t.bas || t.haut : t.haut || t.bas) || null, x: c.x, y: t.y, pas: t.pas, d: jumeau ? (basse ? t.db : t.dh) : D, point: t.point, ...noms.get(t) });
       }
-      for (const q of p.silences.filter(dans)) if (!notes.some((n) => Math.abs(n.x - q.x) < 1.1 * d) && !T.some((t) => Math.abs(t.x - q.x) < 0.9 * d)) notes.push({ x: q.x, d: q.d, point: q.point, silence: true });
+      if (!tenue || basse !== tenueBasse) for (const q of p.silences.filter(dans)) if (!notes.some((n) => Math.abs(n.x - q.x) < 1.1 * d) && !T.some((t) => Math.abs(t.x - q.x) < 0.9 * d)) notes.push({ x: q.x, d: q.d, point: q.point, silence: true });
       notes.sort((a, b) => a.x - b.x);
       for (let k = 1; k < notes.length; k++) {
         const [a, b] = [notes[k - 1], notes[k]];
@@ -614,6 +637,10 @@ export function melodie(r, { rang = 0, basse = false, armure = null } = {}) {
         n.t = t;
         t += TEMPS[n.d] * (n.point ? 1.5 : 1) * (n.triolet ? 2 / 3 : 1);
       }
+      return { notes, t };
+      };
+      const { notes, t } = construire(partagee),
+        autre = choix && !tenue && cols.some((c) => c.t.length > 1) && construire(!partagee);
       // Toutes les notes du système, placées dans le temps d'après la mélodie : elles donnent l'accord.
       const quand = (x) => {
         let k = notes.findLastIndex((n) => n.x <= x + 0.9 * d);
@@ -631,8 +658,160 @@ export function melodie(r, { rang = 0, basse = false, armure = null } = {}) {
           voix.push({ t: quand(h.x), m: nommer(q, h, mem).m, d: duree });
         }
       }
-      mesures.push({ notes, fin: notes.at(-1), total: Math.round(t * 1000) / 1000, voix, armure: s.armure });
+      mesures.push({ notes, fin: notes.at(-1), total: Math.round(t * 1000) / 1000, voix, armure: s.armure, portees: s.length, deux: partagee || !!tenue, autre: autre ? { notes: autre.notes, total: Math.round(autre.t * 1000) / 1000 } : null, d });
     }
   }
   return mesures;
+}
+
+const longueur = (n) => TEMPS[n.d] * (n.point ? 1.5 : 1) * (n.triolet ? 2 / 3 : 1);
+/* Durée de la plupart des mesures. */
+function dureeCourante(mesures) {
+  const n = new Map();
+  for (const m of mesures) if (m.notes.some((q) => !q.silence)) n.set(m.total, (n.get(m.total) || 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 4;
+}
+/* Deux erreurs dont la correction ne laisse pas de doute : trois croches liées seules de trop d'un demi-temps (le « 3 » n'a pas été vu),
+   et une double croche isolée parmi des croches quand il manque un quart de temps. */
+export function retoucher(mesures, T = dureeCourante(mesures)) {
+  for (const m of mesures) {
+    let change = null;
+    if (proche(m.total, T + 0.5)) {
+      const suites = [];
+      m.notes.forEach((n, i) => {
+        const p = m.notes[i - 1];
+        if (n.silence || n.d !== "e" || n.point || n.triolet || !n.q) return;
+        if (suites.length && p === suites.at(-1).at(-1) && p.q.s === n.q.s) suites.at(-1).push(n);
+        else suites.push([n]);
+      });
+      const trois = suites.filter((s) => s.length === 3);
+      if (trois.length === 1) change = () => trois[0].forEach((n) => (n.triolet = true));
+    } else if (proche(m.total, T - 0.25)) {
+      const s = m.notes.filter((n) => n.d === "s"),
+        i = m.notes.indexOf(s[0]);
+      if (s.length === 1 && !s[0].silence && !s[0].point && !m.notes[i - 1]?.point && [m.notes[i - 1], m.notes[i + 1]].every((n) => n && !n.silence && n.d === "e")) change = () => (s[0].d = "e");
+    }
+    if (!change) continue;
+    change();
+    let t = 0;
+    for (const n of m.notes) {
+      n.t = t;
+      t += longueur(n);
+    }
+    m.total = T;
+  }
+  return mesures;
+}
+
+/* ---- partitions de chœur ---- */
+const CHOEUR = ["Soprano", "Alto", "Ténor", "Basse"];
+/* Quelles voix se lisent sur ces pages ? Rend [{ nom, choix(systeme) }]. */
+export function voixPresentes(pages) {
+  const S = pages.flatMap((r) => systemes(r)),
+    n = Math.max(0, ...S.map((s) => s.length)),
+    partage = (rang) => {
+      const m = pages.flatMap((r) => melodie(r, { rang })).filter((x) => (n === 1 || x.portees > 1) && (x.notes.length > 1 || x.deux));
+      return m.filter((x) => x.deux).length / (m.length || 1);
+    };
+  if (!n || n > 4) return [];
+  if (n === 1)
+    return partage(0) > 0.4 ? ["Voix haute", "Voix basse"].map((nom, i) => ({ nom, choix: () => ({ rang: 0, basse: i === 1 }) })) : [];
+  if (n === 2 && Math.max(partage(0), partage(1)) < 0.3) return ["Portée du haut", "Portée du bas"].map((nom, i) => ({ nom, choix: (s) => ({ rang: Math.min(i, s.length - 1), basse: i === 1 }) }));
+  return CHOEUR.map((nom, i) => ({
+    nom,
+    choix: (s) => {
+      const [rang, basse] = s.length >= 4 ? [i, false] : s.length === 3 ? [Math.min(i, 2), i === 3] : s.length === 2 ? [i >> 1, i % 2 === 1] : [0, i % 2 === 1];
+      // Les hommes chantent une octave sous ce qui est écrit en clé de sol.
+      return { rang, basse, octave: i > 1 && s[rang].cleLue === "sol" ? -1 : 0 };
+    },
+  }));
+}
+const DUREES = [[4, "w"], [3, "h", 1], [2, "h"], [1.5, "q", 1], [1, "q"], [0.75, "e", 1], [0.5, "e"], [0.375, "s", 1], [0.25, "s"]]; // prettier-ignore
+const proche = (a, b) => Math.abs(a - b) < 0.02;
+const silenceDe = (t, x) => {
+  const D = DUREES.find((q) => proche(q[0], t));
+  return D && { x, d: D[1], point: !!D[2], silence: true };
+};
+/* Lit toutes les voix ensemble. Les notes chantées en même temps sont l'une sous l'autre : une voix bien lue corrige les durées des autres. */
+export function lireVoix(pages, { armure = null } = {}) {
+  const V = voixPresentes(pages).map((v) => ({ nom: v.nom, mesures: pages.flatMap((r) => melodie(r, { choix: v.choix, armure })) }));
+  if (!V.length) return [];
+  const T = dureeCourante(V.flatMap((v) => v.mesures));
+  for (const v of V) retoucher(v.mesures, T);
+  V[0].mesures.forEach((_, i) => {
+    const M = V.map((v) => v.mesures[i]);
+    for (const m of M) {
+      if (!proche(m.total, T) && m.autre && proche(m.autre.total, T)) Object.assign(m, m.autre);
+    }
+    const chante = (m) => m.notes.some((q) => !q.silence);
+    // Une mesure incomplète partout est une levée : son total est celui de la plupart des voix.
+    const C = new Map();
+    for (const m of M.filter(chante)) C.set(m.total, (C.get(m.total) || 0) + 1);
+    const but = M.some((m) => chante(m) && proche(m.total, T)) ? T : ([...C].sort((a, b) => b[1] - a[1])[0]?.[0] ?? T);
+    const refs = M.filter((m) => chante(m) && proche(m.total, but)).sort((a, b) => b.notes.length - a.notes.length);
+    for (const m of M) {
+      if (!chante(m)) {
+        m.notes = [silenceDe(but, 0)].filter(Boolean);
+        m.total = but;
+      } else if (!proche(m.total, but))
+        for (const ref of refs) {
+          const mieux = [m, m.autre]
+            .filter(Boolean)
+            .map((q) => recaler(q.notes, ref, but, m.d))
+            .filter(Boolean)
+            .sort((a, b) => a.change - b.change)[0];
+          if (!mieux) continue;
+          m.notes = mieux.notes;
+          m.total = but;
+          break;
+        }
+    }
+    // Les accords viennent de la voix qui bouge le plus : elle situe le mieux les notes dans le temps.
+    const voix = (refs[0] ?? M[0]).voix;
+    for (const m of M) m.voix = voix;
+  });
+  // Deux voix toujours semblables n'en font qu'une.
+  const trace = (v) => v.mesures.map((m) => m.notes.map((q) => `${q.m ?? "R"}${q.d}${q.point}`).join()).join("|");
+  if (V.length === 4)
+    for (const [i, nom] of [[2, "Hommes"], [0, "Femmes"]]) if (trace(V[i]) === trace(V[i + 1])) V.splice(i, 2, { ...V[i], nom }); // prettier-ignore
+  return V.map((v) => ({ nom: v.nom, mesures: v.mesures.map(({ notes, voix, armure }) => ({ notes, voix, armure })) }));
+}
+/* Replace dans le temps les notes d'une voix d'après une voix bien lue. Rend les notes et le nombre de durées changées. */
+function recaler(lues, ref, but, d) {
+  const suite = [];
+  for (const n of lues) {
+    const t = ref.notes.filter((q) => Math.abs(q.x - n.x) < 1.2 * d).sort((a, b) => Math.abs(a.x - n.x) - Math.abs(b.x - n.x))[0]?.t;
+    if (t === undefined) {
+      if (n.silence) continue;
+      return null;
+    }
+    if (suite.length && t <= suite.at(-1).t + 0.02) return null;
+    // Un silence qui tombe pendant une note tenue appartient à l'autre voix.
+    if (n.silence && suite.some((q) => !q.n.silence && q.t + longueur(q.n) > t + 0.02)) continue;
+    suite.push({ n, t });
+  }
+  if (!suite.length) return null;
+  const notes = [];
+  let change = 0;
+  if (suite[0].t > 0.02) notes.push(silenceDe(suite[0].t, 0));
+  for (const [k, { n, t }] of suite.entries()) {
+    const l = (suite[k + 1]?.t ?? but) - t,
+      lue = longueur(n);
+    if (proche(l, lue)) {
+      notes.push(n);
+      continue;
+    }
+    // Plus courte que la place libre : un point a été manqué, ou un silence.
+    if (lue < l && !n.silence && !proche(l, lue * 1.5) && silenceDe(l - lue)) {
+      notes.push(n, silenceDe(l - lue, n.x + d));
+      continue;
+    }
+    change++;
+    const D = DUREES.find((q) => proche(q[0], l)),
+      r = ref.notes.find((q) => proche(q.t, t));
+    if (D) notes.push({ ...n, d: D[1], point: !!D[2], triolet: false });
+    else if (r?.triolet && proche(l, longueur(r))) notes.push({ ...n, d: r.d, point: false, triolet: true });
+    else return null;
+  }
+  return notes.includes(null) || notes.includes(undefined) ? null : { notes, change };
 }
