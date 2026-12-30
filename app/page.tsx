@@ -1,6 +1,7 @@
 import Script from "next/script";
 import { Calebasse, Instrument } from "@/components/Ekonting";
 import Entete from "@/components/Entete";
+import PiedDePage from "@/components/PiedDePage";
 import { fcfa } from "@/lib/dates";
 import { formulesEnVente } from "@/lib/serveur/abonnement";
 import { compteCourant } from "@/lib/serveur/auth";
@@ -127,6 +128,26 @@ export default async function Accueil() {
             </a>
           </div>
         </div>
+        <div className="band choeur">
+          <figure className="icone">
+            {/* eslint-disable-next-line @next/next/no-img-element -- sert aussi de texture à l'animation */}
+            <img src="/images/christ-icone.webp" width="826" height="980" loading="lazy" alt="Icône ancienne du Christ, entouré de saints, un livre ouvert à la main" />
+            <canvas width="826" height="980" aria-hidden="true" />
+            <button hidden>Arrêter l’animation</button>
+          </figure>
+          <div className="stack-y">
+            <h2>Les chants de votre chorale, voix par voix</h2>
+            <p>
+              Déposez une partition : Ekonting retrouve le soprano, l’alto, le ténor et la basse, les chante pour vous et écrit la tablature de guitare. À chaque
+              mesure, une couleur montre qui chante.
+            </p>
+            <div className="row">
+              <a className="btn go" href="/cours#dechiffrer">
+                Déchiffrer une partition
+              </a>
+            </div>
+          </div>
+        </div>
         <div className="band field stack-y origine">
           <Instrument />
           <div className="stack-y">
@@ -138,7 +159,9 @@ export default async function Accueil() {
           </div>
         </div>
       </main>
+      <PiedDePage />
       <Script type="module" src="/js/accueil.js" strategy="afterInteractive" crossOrigin="anonymous" />
+      <Script type="module" src="/js/icone.js" strategy="afterInteractive" crossOrigin="anonymous" />
     </>
   );
 }

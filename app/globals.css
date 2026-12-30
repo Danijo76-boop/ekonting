@@ -628,7 +628,7 @@ td button {
   min-height: 44px;
   padding: 4px 14px;
 }
-footer {
+footer:not(.pied) {
   padding: 20px max(16px, calc(50vw - 604px)) 32px;
   border-top: 1px solid var(--line);
 }
@@ -1299,4 +1299,128 @@ svg [role="button"]:focus:not(:focus-visible) {
 }
 #dHauteur:empty {
   display: none;
+}
+
+/* bas de page */
+.pied {
+  padding: 48px max(16px, calc(50vw - 604px)) 28px;
+  border-top: 16px solid;
+  border-image: var(--pagne) 16 0 / 16px 0 0 / 0 round;
+}
+.pied-grille {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 32px 56px;
+}
+.pied-grille > div {
+  max-width: 300px;
+}
+.pied .marque {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 800 22px/1 Gabarito, sans-serif;
+  margin-bottom: 8px;
+}
+.pied nav {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 32px;
+  align-content: start;
+}
+.pied nav a {
+  padding: 8px 0;
+  color: inherit;
+}
+.pied strong {
+  color: var(--or);
+}
+.pied-fin {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  max-width: none;
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* icône animée de l'accueil */
+.choeur {
+  display: grid;
+  gap: 32px 56px;
+  align-items: center;
+}
+.choeur h2 {
+  font-size: clamp(28px, 4vw, 44px);
+}
+.choeur p {
+  font-size: 18px;
+}
+.icone {
+  position: relative;
+  max-width: 460px;
+  margin: 0;
+  background: var(--wood);
+  padding: 10px;
+  border-radius: 6px;
+}
+.icone img,
+.icone canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2px;
+}
+.icone canvas {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: calc(100% - 20px);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.icone.anime canvas {
+  opacity: 1;
+}
+.icone button {
+  margin-top: 10px;
+  color: #fff;
+  border-color: #ffffff80;
+}
+@media (min-width: 800px) {
+  .choeur {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+}
+
+/* Les trois cordes de l'ekonting vibrent doucement. */
+.instrument.vibre .cordes {
+  animation: cordes 1.8s 0.3s ease-out 2;
+}
+@keyframes cordes {
+  0%,
+  45%,
+  100% {
+    translate: 0 0;
+  }
+  4%,
+  12%,
+  20%,
+  28% {
+    translate: 0 1.6px;
+  }
+  8%,
+  16%,
+  24%,
+  32% {
+    translate: 0 -1.2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .instrument.vibre .cordes {
+    animation: none;
+  }
 }

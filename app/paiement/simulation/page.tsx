@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BoutonSimuler } from "@/components/Actions";
 import Entete from "@/components/Entete";
+import PiedDePage from "@/components/PiedDePage";
 import { fcfa } from "@/lib/dates";
 import { compteCourant } from "@/lib/serveur/auth";
 import { db } from "@/lib/serveur/db";
@@ -33,6 +34,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
           </p>
         </div>
       </main>
+      <PiedDePage />
     </>
   );
 }

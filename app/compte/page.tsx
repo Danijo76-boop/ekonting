@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { BoutonDeconnexion, SupprimerCompte } from "@/components/Actions";
 import DeconnexionInactivite from "@/components/DeconnexionInactivite";
 import Entete from "@/components/Entete";
+import PiedDePage from "@/components/PiedDePage";
 import { versConnexion } from "@/lib/acces";
 import { dateFr, fcfa } from "@/lib/dates";
 import { etatPremium } from "@/lib/serveur/abonnement";
@@ -70,6 +71,7 @@ export default async function Page() {
           <SupprimerCompte />
         </div>
       </main>
+      <PiedDePage />
     </>
   );
 }

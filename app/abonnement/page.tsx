@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BoutonPayer } from "@/components/Actions";
 import Entete from "@/components/Entete";
+import PiedDePage from "@/components/PiedDePage";
 import { dateFr, fcfa } from "@/lib/dates";
 import { etatPremium, formulesEnVente } from "@/lib/serveur/abonnement";
 import { compteCourant } from "@/lib/serveur/auth";
@@ -47,6 +48,7 @@ export default async function Page() {
           </p>
         </div>
       </main>
+      <PiedDePage />
     </>
   );
 }

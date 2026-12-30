@@ -3,6 +3,7 @@ import Script from "next/script";
 import { redirect } from "next/navigation";
 import DeconnexionInactivite from "@/components/DeconnexionInactivite";
 import { Marque } from "@/components/Ekonting";
+import PiedDePage from "@/components/PiedDePage";
 import { versConnexion } from "@/lib/acces";
 import { etatPremium } from "@/lib/serveur/abonnement";
 import { compteCourant } from "@/lib/serveur/auth";
@@ -36,6 +37,7 @@ export default async function Page() {
       <footer className="soft" id="sync" suppressHydrationWarning>
         Votre progression est enregistrée sur votre compte.
       </footer>
+      <PiedDePage />
       <DeconnexionInactivite />
       <Script type="module" src="/js/cours.js" strategy="afterInteractive" crossOrigin="anonymous" />
     </div>

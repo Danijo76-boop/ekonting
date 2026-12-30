@@ -43,8 +43,10 @@ export const Instrument = () => (
     </g>
     <path d="M490 121H742" stroke="#4a2419" strokeWidth="13" strokeLinecap="round" opacity=".16" />
     <path d="M718 121H748" stroke="#4a2419" strokeWidth="15" strokeLinecap="round" />
-    <path d="M60 114L662 106M92 121H662M330 128L662 136" stroke="#fff8e6" strokeWidth="2.2" />
-    <path d="M60 114L662 106M92 121H662M330 128L662 136" stroke="#4a2419" strokeWidth="1.1" />
+    <g className="cordes">
+      <path d="M60 114L662 106M92 121H662M330 128L662 136" stroke="#fff8e6" strokeWidth="2.2" />
+      <path d="M60 114L662 106M92 121H662M330 128L662 136" stroke="#4a2419" strokeWidth="1.1" />
+    </g>
     <path d="M662 121H736" stroke="#4a2419" strokeWidth="2" />
     {[60, 92, 330].map((x) => (
       <path key={x} d={`M${x} 110V132M${x + 6} 110V132`} stroke="#f4ad27" strokeWidth="4" />
