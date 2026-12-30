@@ -11,8 +11,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   return (
     <>
       <Entete />
-      <main className="band">
-        <div className="etroit">
+      <main className="band field acces">
+        <div className="etroit clair">
           <SuiviPaiement id={id} />
         </div>
       </main>

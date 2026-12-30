@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import { redirect } from "next/navigation";
 import DeconnexionInactivite from "@/components/DeconnexionInactivite";
+import { Marque } from "@/components/Ekonting";
 import { versConnexion } from "@/lib/acces";
 import { etatPremium } from "@/lib/serveur/abonnement";
 import { compteCourant } from "@/lib/serveur/auth";
@@ -15,8 +16,11 @@ export default async function Page() {
   const { premium } = await etatPremium(moi.id);
   return (
     <div className="appli">
-      <header className="haut">
-        <b className="marque">Ekonting</b>
+      <header className="haut field">
+        <b className="marque">
+          <Marque />
+          Ekonting
+        </b>
         <nav id="nav" aria-label="Sections" suppressHydrationWarning />
         <button id="mini" aria-pressed="false" suppressHydrationWarning>
           Métronome

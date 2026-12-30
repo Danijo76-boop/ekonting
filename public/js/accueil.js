@@ -9,6 +9,8 @@ function jouer(corde, retard = 0) {
   corde.classList.remove("vibre");
   void corde.getBoundingClientRect(); // relance l'animation
   corde.classList.add("vibre");
+  // La peau de la calebasse résonne avec la corde.
+  manche.classList.toggle("resonne-a", !manche.classList.toggle("resonne-b"));
 }
 
 let derniere = null;

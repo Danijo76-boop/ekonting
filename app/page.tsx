@@ -1,4 +1,5 @@
 import Script from "next/script";
+import { Calebasse, Instrument } from "@/components/Ekonting";
 import Entete from "@/components/Entete";
 import { fcfa } from "@/lib/dates";
 import { formulesEnVente } from "@/lib/serveur/abonnement";
@@ -25,22 +26,28 @@ const Manche = () => (
     role="group"
     aria-label="Manche de guitare à jouer, accord de Mi mineur"
   >
-    <rect y="10" width="1200" height="250" fill="var(--wood)" />
-    <rect y="250" width="1200" height="10" fill="var(--wood2)" />
+    <g className="calebasse">
+      <g transform="translate(930 135) scale(3.6)">
+        <Calebasse />
+      </g>
+      <rect x="1040" y="18" width="20" height="234" rx="8" fill="var(--wood)" />
+    </g>
+    <rect x="-1200" y="10" width="1960" height="250" rx="10" fill="var(--wood)" />
+    <rect x="-1200" y="248" width="1950" height="12" rx="6" fill="var(--wood2)" />
     <rect x="60" y="8" width="12" height="254" rx="2" fill="#f4ecd9" />
-    {[300, 520, 730, 930, 1118].map((x) => (
+    {[300, 520, 735].map((x) => (
       <rect key={x} x={x} y="10" width="5" height="250" fill="#d6d3cc" />
     ))}
-    {[625, 1024].map((x) => (
+    {[625].map((x) => (
       <circle key={x} cx={x} cy="135" r="11" fill="#e9e4d6" opacity=".6" />
     ))}
     {CORDES.map((c, i) => (
       <g key={c.nom} data-note={c.note} role="button" tabIndex={0} aria-label={`Corde de ${c.nom}`}>
         <rect y={i ? 12 + i * 41 : 0} width="1200" height={i % 5 ? 41 : 60} fill="transparent" />
-        <line x1="0" x2="1200" y1={32 + i * 41} y2={32 + i * 41} stroke={i > 2 ? "#d9b36c" : "#e8e8e6"} strokeWidth={1.4 + i * 0.75} />
+        <line x1="-1200" x2="1050" y1={32 + i * 41} y2={32 + i * 41} stroke={i > 2 ? "#d9a04c" : "#efece2"} strokeWidth={2 + i * 0.7} />
         {c.doigt && (
           <>
-            <circle cx="446" cy={32 + i * 41} r="19" fill="#fff" />
+            <circle cx="446" cy={32 + i * 41} r="19" fill="#f4ad27" />
             <text x="446" y={39 + i * 41} textAnchor="middle" fontSize="20" fontWeight="600" fill="#21120e">
               {c.doigt}
             </text>
@@ -61,7 +68,7 @@ export default async function Accueil() {
     <>
       <Entete />
       <main>
-        <div className="field">
+        <div className="field hero">
           <div className="band stack-y">
             <h1>Jouez votre premier accord maintenant</h1>
             <p>
@@ -79,14 +86,15 @@ export default async function Accueil() {
         </div>
         <div className="band stack-y">
           <h2>Le programme, semaine par semaine</h2>
-          <ol className="weeks" style={{ listStyle: "none", padding: 0 }}>
+          <ol className="weeks">
             {semaines.map((s, i) => (
-              <li key={s.id} style={{ borderTop: "2px solid var(--ink)", padding: "16px 0", margin: 0 }}>
+              <li key={s.id} className={s.acces === "gratuit" ? "libre" : ""}>
                 <b>{i + 1}</b>
-                <br />
-                <strong>{s.titre}</strong>
-                <br />
-                {s.acces === "gratuit" ? "Gratuit" : "Premium"}
+                <span>
+                  <strong>{s.titre}</strong>
+                  <br />
+                  {s.acces === "gratuit" ? "Gratuit" : "Premium"}
+                </span>
               </li>
             ))}
           </ol>
@@ -99,8 +107,11 @@ export default async function Accueil() {
               <li>Au clair de la lune et l’Ode à la joie, en partition et tablature</li>
               <li>L’accordeur au micro, le métronome et le guide</li>
             </ul>
+            <a className="btn" href={moi ? "/cours" : "/inscription"}>
+              {moi ? "Reprendre mon cours" : "Commencer gratuitement"}
+            </a>
           </div>
-          <div className="formule">
+          <div className="formule field phare">
             <h2>Premium</h2>
             <ul>
               <li>Les 8 semaines, tous les accords et toutes les gammes</li>
@@ -111,17 +122,20 @@ export default async function Accueil() {
               {formules.map((f) => `${fcfa(f.prix)} ${f.mois === 1 ? "par mois" : f.mois === 12 ? "par an" : `pour ${f.mois} mois`}`).join(" ou ")}, sans
               prélèvement automatique.
             </p>
-            <a className="btn" href="/abonnement">
+            <a className="btn go" href="/abonnement">
               Voir les formules
             </a>
           </div>
         </div>
-        <div className="band stack-y">
-          <h2>Pourquoi Ekonting ?</h2>
-          <p>
+        <div className="band field stack-y origine">
+          <Instrument />
+          <div className="stack-y">
+            <h2>Pourquoi Ekonting ?</h2>
+            <p>
             L’ekonting est le luth à trois cordes des Diolas de Casamance. Bien avant les méthodes écrites, on l’apprenait en écoutant et en jouant avec les autres. Ce cours de guitare porte son nom
             pour garder cet esprit : écouter, essayer, transmettre.
-          </p>
+            </p>
+          </div>
         </div>
       </main>
       <Script type="module" src="/js/accueil.js" strategy="afterInteractive" crossOrigin="anonymous" />

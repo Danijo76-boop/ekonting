@@ -1,15 +1,37 @@
+/* Couleurs : vert palmeraie, jaune calebasse, rouge bissap. « clair » remet les couleurs de la page dans un bloc vert. */
+:root,
+.clair {
+  --bg: light-dark(#fff, #0a1f19);
+  --ink: light-dark(#17261f, #f1f7f2);
+  --soft: light-dark(#4d6157, #a7c2b5);
+  --line: light-dark(#cfdcd3, #2a4a3f);
+  --accent: light-dark(#a8123e, #f4ad27);
+  --on: light-dark(#fff, #21160a);
+  --card: light-dark(#eaf3ec, #12332a);
+}
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #0c232b);
-  --ink: light-dark(#21120e, #f3f8f8);
-  --soft: light-dark(#5d4c46, #a9c3c9);
-  --field: light-dark(#9bd3de, #15424f);
-  --line: light-dark(#d9cfcb, #2c5561);
-  --red: light-dark(#c4122f, #ff6b78);
-  --on: light-dark(#fff, #2a0509);
-  --card: light-dark(#fff, #0c232b);
+  --vert: #0b4634;
+  --or: #f4ad27;
   --wood: #4a2419;
-  --wood2: #35170f;
+  --wood2: #2f150d;
+  /* Bande tissée, d'après les pagnes de Casamance */
+  --pagne: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='16'%3E%3Cpath fill='%23a8123e' d='M0 0h48v16H0z'/%3E%3Cpath fill='%23f4ad27' d='M0 0l12 8L0 16zM24 0l12 8-12 8-12-8zM48 0v16L36 8z'/%3E%3Cpath fill='%230b4634' d='M24 4.500l5.300 3.500-5.300 3.500L18.700 8zM0 4.500L5.300 8 0 11.500zM48 4.500v7L42.700 8z'/%3E%3Cpath fill='%23fff' d='M12 0l4 2.700L12 5.300 8 2.700zM36 0l4 2.700-4 2.600-4-2.600zM12 10.700l4 2.600-4 2.700-4-2.700zM36 10.700l4 2.600-4 2.700-4-2.700z'/%3E%3C/svg%3E");
+}
+.field {
+  --bg: var(--vert);
+  --ink: #fff;
+  --soft: #cfe3d8;
+  --line: #ffffff3d;
+  --accent: var(--or);
+  --on: #21160a;
+  --card: #ffffff1f;
+  background: var(--vert);
+  color: var(--ink);
+}
+.clair {
+  background: var(--bg);
+  color: var(--ink);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -44,12 +66,14 @@ h3,
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(32px, 5vw, 48px);
+  font-size: clamp(34px, 5vw, 56px);
   font-weight: 800;
+  letter-spacing: -0.02em;
 }
 h2 {
-  font-size: clamp(24px, 3vw, 30px);
+  font-size: clamp(25px, 3vw, 34px);
   font-weight: 800;
+  letter-spacing: -0.01em;
 }
 h3 {
   font-size: 19px;
@@ -74,8 +98,8 @@ input {
   color: inherit;
 }
 button {
-  min-height: 44px;
-  padding: 8px 18px;
+  min-height: 46px;
+  padding: 8px 20px;
   border: 2px solid var(--ink);
   border-radius: 99px;
   background: none;
@@ -83,8 +107,8 @@ button {
   cursor: pointer;
 }
 button.go {
-  background: var(--red);
-  border-color: var(--red);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--on);
 }
 button[aria-pressed="true"],
@@ -95,6 +119,10 @@ button[aria-checked="true"] {
 button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+select option {
+  color: #17261f;
+  background: #fff;
 }
 select {
   min-height: 44px;
@@ -107,35 +135,36 @@ select {
 input[type="range"] {
   width: 100%;
   height: 44px;
-  accent-color: var(--red);
+  accent-color: var(--accent);
 }
 input[type="checkbox"] {
   width: 24px;
   height: 24px;
-  accent-color: var(--red);
+  accent-color: var(--accent);
   flex: none;
   margin: 0;
 }
 :focus-visible {
-  outline: 3px solid var(--red);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 header.haut {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--bg);
   display: flex;
   align-items: center;
   gap: 8px 20px;
-  padding: 8px max(16px, calc(50vw - 604px));
-  border-bottom: 1px solid var(--line);
+  padding: 10px max(16px, calc(50vw - 604px));
 }
 header .marque {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: inherit;
   text-decoration: none;
   font:
-    800 20px Gabarito,
+    800 22px Gabarito,
     sans-serif;
   white-space: nowrap;
 }
@@ -153,7 +182,7 @@ header .marque {
   white-space: nowrap;
 }
 #nav a[aria-current] {
-  border-color: var(--red);
+  border-color: var(--accent);
 }
 #nav svg {
   display: none;
@@ -166,11 +195,14 @@ header .marque {
 .band {
   padding: clamp(24px, 4vw, 52px) max(16px, calc(50vw - 604px));
 }
-.band + .band {
+.band:not(.field) + .band:not(.field) {
   padding-top: 0;
 }
-.field {
-  background: var(--field);
+/* Un bloc vert se termine par la bande tissée */
+main > .field:not(.acces, .origine),
+section > .field {
+  border-bottom: 16px solid;
+  border-image: var(--pagne) 16 0 / 0 0 16px / 0 round;
 }
 .field + .band {
   padding-top: clamp(28px, 4vw, 52px);
@@ -196,9 +228,6 @@ header .marque {
 .soft {
   color: var(--soft);
 }
-.field .soft {
-  color: var(--ink);
-}
 .big {
   font-size: clamp(64px, 11vw, 120px);
   font-weight: 800;
@@ -222,7 +251,7 @@ svg {
   flex: var(--w) 1 0;
   border: 0;
   border-radius: 6px;
-  background: light-dark(#ffffff99, #ffffff1c);
+  background: var(--card);
   padding: 8px;
   font-size: 14px;
   line-height: 1.2;
@@ -236,43 +265,68 @@ svg {
   left: 0;
   bottom: 0;
   height: 6px;
-  background: var(--red);
+  background: var(--accent);
 }
 .parts button[aria-pressed="true"] {
   background: var(--ink);
   color: var(--bg);
 }
+/* Programme : les semaines sont des doigts posés sur une corde */
 .weeks {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 24px;
+  gap: 28px 0;
+  list-style: none;
+  padding: 0;
 }
-.weeks label {
+.weeks > * {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  padding: 16px 0;
-  border-top: 2px solid var(--ink);
-  cursor: pointer;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
   align-content: start;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+.weeks > *::before {
+  content: "";
+  position: absolute;
+  inset: 24px 0 auto;
+  height: 3px;
+  background: var(--or);
 }
 .weeks b {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 3px solid var(--or);
+  background: var(--bg);
   font:
-    800 34px/1 Gabarito,
+    800 24px/1 Gabarito,
     sans-serif;
 }
 .weeks span {
   grid-column: 1/-1;
+  padding-right: 20px;
 }
-.weeks b + b {
-  font-size: 0;
+.weeks label {
+  cursor: pointer;
 }
+.weeks .libre b,
 .weeks label.done b {
-  color: var(--red);
+  background: var(--or);
+  color: #21160a;
 }
 .weeks input {
-  grid-column: 3;
-  grid-row: 1;
+  position: relative;
+  justify-self: end;
+  margin-right: 20px;
+  background: var(--bg);
+  box-shadow: 0 0 0 6px var(--bg);
 }
 .days {
   display: grid;
@@ -301,9 +355,9 @@ svg {
   width: 100%;
   min-height: 60px;
   border: 0;
-  border-top: 2px solid var(--ink);
+  border-top: 1px solid var(--line);
   border-radius: 0;
-  padding: 4px 0;
+  padding: 8px 0;
   text-align: left;
   font-weight: 400;
 }
@@ -311,10 +365,33 @@ svg {
   margin-right: auto;
 }
 #exos > :last-child {
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+.pas {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--card);
+  font:
+    800 17px/1 Gabarito,
+    sans-serif;
+}
+details[open] .pas {
+  background: var(--vert);
+  color: #fff;
+}
+details.done .pas {
+  background: var(--or);
+  color: #21160a;
+}
+#exos details > div {
+  padding-left: 48px;
 }
 details {
-  border-top: 2px solid var(--ink);
+  border-top: 1px solid var(--line);
   padding: 4px 0;
 }
 summary {
@@ -342,7 +419,7 @@ details > div {
   padding: 6px 0 20px;
 }
 .ok {
-  color: var(--red);
+  color: var(--accent);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -379,7 +456,7 @@ details > div {
   border-radius: 9px;
 }
 .tab span.now b {
-  background: var(--red);
+  background: var(--accent);
   color: var(--on);
 }
 .tab em {
@@ -440,7 +517,7 @@ details > div {
     sans-serif;
 }
 .beat div.now {
-  background: var(--red);
+  background: var(--accent);
   color: var(--on);
 }
 .chg {
@@ -459,14 +536,14 @@ details > div {
   border: 3px solid transparent;
 }
 .chg div.now {
-  border-color: var(--red);
+  border-color: var(--accent);
 }
 /* partitions */
 .paper {
   background: #fff;
   color: #21120e;
-  border-radius: 6px;
-  padding: 10px 8px;
+  border-radius: 12px;
+  padding: 14px 12px;
   color-scheme: light;
   overflow-x: auto;
   min-height: 170px;
@@ -481,21 +558,25 @@ details > div {
 }
 .paper .now,
 .paper .now * {
-  fill: #c4122f;
-  stroke: #c4122f;
+  fill: #a8123e;
+  stroke: #a8123e;
 }
 .list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 0 24px;
+  gap: 12px;
 }
 .list button {
   border: 0;
-  border-top: 2px solid var(--ink);
-  border-radius: 0;
+  border-radius: 12px;
+  background: var(--card);
   text-align: left;
-  padding: 12px 8px;
+  padding: 12px 16px;
   min-height: 64px;
+}
+.list button[aria-pressed="true"] {
+  background: var(--vert);
+  color: #fff;
 }
 .list small {
   display: block;
@@ -527,7 +608,7 @@ details > div {
   display: block;
 }
 .strings button.now {
-  border-color: var(--red);
+  border-color: var(--accent);
 }
 table {
   width: 100%;
@@ -541,7 +622,7 @@ td {
   vertical-align: top;
 }
 th {
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 2px solid var(--or);
 }
 td button {
   min-height: 44px;
@@ -564,6 +645,7 @@ footer {
   }
   #nav {
     position: fixed;
+    z-index: 6;
     inset: auto 0 0;
     background: var(--bg);
     border-top: 1px solid var(--line);
@@ -640,22 +722,19 @@ footer {
   margin-left: 5px;
 }
 .weeks button.ferme {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  padding: 16px 0;
+  min-height: 0;
   border: 0;
-  border-top: 2px solid var(--ink);
   border-radius: 0;
   text-align: left;
   font-weight: 400;
-  align-content: start;
 }
 .weeks .ferme .lock {
-  grid-column: 3;
-  grid-row: 1;
+  position: relative;
+  justify-self: end;
   width: 20px;
-  margin: 4px 2px;
+  margin: 0 22px 0 0;
+  background: var(--bg);
+  box-shadow: 0 0 0 6px var(--bg);
 }
 .weeks .ferme b {
   color: var(--soft);
@@ -669,7 +748,7 @@ dialog {
   color: var(--ink);
 }
 dialog::backdrop {
-  background: #0c232bb3;
+  background: #06231ac7;
 }
 /* liens et boutons */
 a {
@@ -680,16 +759,16 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 8px 18px;
+  min-height: 46px;
+  padding: 8px 20px;
   border: 2px solid var(--ink);
   border-radius: 99px;
   font-weight: 600;
   text-decoration: none;
 }
 .btn.go {
-  background: var(--red);
-  border-color: var(--red);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--on);
 }
 header .liens {
@@ -732,7 +811,7 @@ form.fiche {
   min-height: 50px;
   padding: 8px 14px;
   border: 2px solid var(--ink);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg);
   width: 100%;
   font-weight: 400;
@@ -746,7 +825,7 @@ form.fiche {
 }
 .erreur {
   font-weight: 600;
-  border-left: 5px solid var(--red);
+  border-left: 5px solid var(--accent);
   padding: 4px 0 4px 14px;
 }
 .info {
@@ -765,11 +844,14 @@ button.lien {
 .formules {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0 clamp(24px, 4vw, 56px);
+  gap: 20px;
+}
+.formule:not(.phare) {
+  background: var(--card);
 }
 .formule {
-  border-top: 4px solid var(--ink);
-  padding: 20px 0 8px;
+  border-radius: 20px;
+  padding: clamp(22px, 3vw, 36px);
   display: grid;
   gap: 12px;
   align-content: start;
@@ -808,7 +890,6 @@ button.lien {
 @media (max-width: 640px) {
   .formules {
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
   }
   header .liens .facultatif {
     display: none;
@@ -827,7 +908,7 @@ button.lien {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: #0c232bb3;
+  background: #06231ac7;
 }
 .voile > div {
   background: var(--bg);
@@ -835,11 +916,131 @@ button.lien {
   border-radius: 14px;
   max-width: 420px;
 }
-/* Sur téléphone, le manche garde des cordes assez espacées pour le doigt : on n'en montre que le début. */
+/* Sur téléphone, le manche garde des cordes assez espacées pour le doigt : on n'en montre que le début, et la calebasse se rapproche. */
 .manche {
   height: max(200px, 22.5vw);
+  overflow: visible;
+}
+.hero {
+  overflow: clip;
+  padding-bottom: clamp(36px, 6vw, 88px);
+}
+.hero .band {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.hero .band .row > * {
+  pointer-events: auto;
+}
+.hero h1 {
+  font-size: clamp(40px, 6.2vw, 80px);
+  line-height: 0.98;
+  max-width: 9.5em;
+}
+.hero p {
+  font-size: 18px;
+  max-width: 30em;
+}
+.peau {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.resonne-a .peau {
+  animation: resonne-a 0.45s ease-out;
+}
+.resonne-b .peau {
+  animation: resonne-b 0.45s ease-out;
+}
+@keyframes resonne-a {
+  30% {
+    scale: 0.965;
+  }
+}
+@keyframes resonne-b {
+  30% {
+    scale: 0.965;
+  }
+}
+@media (min-width: 641px) {
+  .hero .band {
+    padding-right: max(42vw, calc(50vw - 604px + 480px));
+  }
+}
+@media (max-width: 640px) {
+  .calebasse {
+    transform: translateX(-300px);
+  }
+  .hero {
+    padding-bottom: 100px;
+  }
+}
+@media (max-width: 640px) {
+  header.haut {
+    column-gap: 10px;
+  }
+  header .marque {
+    gap: 7px;
+    font-size: 20px;
+  }
+  .sceau {
+    width: 26px;
+  }
+  header:has(.liens) .sceau {
+    display: none;
+  }
+  header .liens {
+    column-gap: 14px;
+  }
 }
 header .btn {
   white-space: nowrap;
 }
-svg [role="button"]:focus:not(:focus-visible) { outline: none; }
+.sceau {
+  width: 32px;
+  flex: none;
+}
+/* connexion, inscription : une fiche posée sur le vert */
+.acces,
+.plein {
+  min-height: calc(100dvh - 66px);
+}
+.acces .etroit {
+  border-radius: 20px;
+  padding: clamp(22px, 5vw, 40px);
+  border-top: 16px solid;
+  border-image: var(--pagne) 16 0 / 16px 0 0 / 0 round;
+}
+@media (min-width: 900px) {
+  .origine {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    column-gap: 56px;
+    align-items: center;
+  }
+  .origine .instrument {
+    order: 1;
+  }
+}
+.origine h2 {
+  font-size: clamp(28px, 4vw, 44px);
+}
+.origine p {
+  font-size: 18px;
+}
+svg [role="button"]:focus:not(:focus-visible) {
+  outline: none;
+}
+@media (hover: hover) {
+  button:not(.go, .lien, .exo, .ferme, [aria-pressed="true"], :disabled):hover,
+  .btn:not(.go):hover {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+  .go:not(:disabled):hover {
+    filter: brightness(1.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .peau {
+    animation: none !important;
+  }
+}

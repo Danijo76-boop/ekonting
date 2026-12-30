@@ -341,11 +341,11 @@ function gauge(c) {
   for (let i = -50; i <= 50; i += 5) {
     const r = ((i * 1.3 - 90) * Math.PI) / 180,
       L = i % 25 ? 12 : 24;
-    s += `<line x1="${200 + 175 * Math.cos(r)}" y1="${190 + 175 * Math.sin(r)}" x2="${200 + (175 - L) * Math.cos(r)}" y2="${190 + (175 - L) * Math.sin(r)}" stroke="${i === 0 ? "var(--red)" : "var(--ink)"}" stroke-width="${i === 0 ? 7 : 3}"/>`;
+    s += `<line x1="${200 + 175 * Math.cos(r)}" y1="${190 + 175 * Math.sin(r)}" x2="${200 + (175 - L) * Math.cos(r)}" y2="${190 + (175 - L) * Math.sin(r)}" stroke="${i === 0 ? "var(--accent)" : "var(--ink)"}" stroke-width="${i === 0 ? 7 : 3}"/>`;
   }
   return (
     s +
-    `<g transform="rotate(${a} 200 190)" opacity="${c == null ? 0.35 : 1}"><path d="M200 36l5 154h-10z" fill="${ok ? "var(--red)" : "var(--ink)"}"/></g><circle cx="200" cy="190" r="10" fill="var(--ink)"/></svg>`
+    `<g transform="rotate(${a} 200 190)" opacity="${c == null ? 0.35 : 1}"><path d="M200 36l5 154h-10z" fill="${ok ? "var(--accent)" : "var(--ink)"}"/></g><circle cx="200" cy="190" r="10" fill="var(--ink)"/></svg>`
   );
 }
 const tabHtml = (k) => {
@@ -479,11 +479,11 @@ function drawSeance() {
     first = EX.find((e) => !e.verrouille && !fait.has(e.id))?.id;
   $("exos").innerHTML = EX.map((e, i) => {
     if (e.verrouille)
-      return `<button class="exo" data-offre="Exercice ${i + 1} : ${e.titre}"><h3>${i + 1}. ${e.titre}</h3><span>Avec Premium</span>${LOCK}</button>`;
+      return `<button class="exo" data-offre="Exercice ${i + 1} : ${e.titre}"><b class="pas">${i + 1}</b><h3>${e.titre}</h3><span>Avec Premium</span>${LOCK}</button>`;
     const d = fait.has(e.id),
       x = e.donnees,
       o = x.outils || {};
-    return `<details data-id="${e.id}" ${(premiere ? e.id === first : open.has(e.id)) ? "open" : ""}><summary><h3>${i + 1}. ${e.titre}</h3>${d ? '<span class="ok">Atteint</span>' : ""}<span>${x.minutes} min</span><svg viewBox="0 0 16 10" aria-hidden="true"><path d="M2 2l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></summary><div class="stack-y"><ol>${x.etapes.map((t) => `<li>${t}</li>`).join("")}</ol>${o.tab && TABS[o.tab] ? tabHtml(o.tab) : ""}<div class="row">${o.met ? `<button data-met="${o.met}">Métronome à ${o.met}</button>` : ""}${o.chord ? `<button data-chord="${o.chord}">Voir l’accord ${o.chord}</button>` : ""}${o.chg ? `<button data-chg="${o.chg.join(" ")}">Minute ${o.chg.join(" – ")}</button>` : ""}${o.jam ? `<button data-jam="${i}">Jouer ${o.jam[1].replaceAll(" ", " – ")}</button>` : ""}</div><label class="goal"><input type="checkbox" id="${e.id}" ${d ? "checked" : ""}>Objectif : ${x.objectif}.</label></div></details>`;
+    return `<details class="${d ? "done" : ""}" data-id="${e.id}" ${(premiere ? e.id === first : open.has(e.id)) ? "open" : ""}><summary><b class="pas">${i + 1}</b><h3>${e.titre}</h3>${d ? '<span class="ok">Atteint</span>' : ""}<span>${x.minutes} min</span><svg viewBox="0 0 16 10" aria-hidden="true"><path d="M2 2l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></summary><div class="stack-y"><ol>${x.etapes.map((t) => `<li>${t}</li>`).join("")}</ol>${o.tab && TABS[o.tab] ? tabHtml(o.tab) : ""}<div class="row">${o.met ? `<button data-met="${o.met}">Métronome à ${o.met}</button>` : ""}${o.chord ? `<button data-chord="${o.chord}">Voir l’accord ${o.chord}</button>` : ""}${o.chg ? `<button data-chg="${o.chg.join(" ")}">Minute ${o.chg.join(" – ")}</button>` : ""}${o.jam ? `<button data-jam="${i}">Jouer ${o.jam[1].replaceAll(" ", " – ")}</button>` : ""}</div><label class="goal"><input type="checkbox" id="${e.id}" ${d ? "checked" : ""}>Objectif : ${x.objectif}.</label></div></details>`;
   }).join("");
 }
 for (const id of ["weeks", "exos"])

@@ -21,8 +21,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ i
   return (
     <>
       <Entete />
-      <main className="band">
-        <div className="etroit stack-y">
+      <main className="band field acces">
+        <div className="etroit clair stack-y">
           <h1>Paiement simulé</h1>
           <p>
             {p.formule.nom}, {fcfa(p.montant)}. Aucun argent ne circule : cette page remplace Wave pendant les essais.

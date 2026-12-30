@@ -14,8 +14,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <>
       <Entete />
-      <main className="band">
-        <div className="etroit">
+      <main className="band field acces">
+        <div className="etroit clair">
           <Connexion suite={suite} inactivite={p.raison === "inactivite"} />
         </div>
       </main>

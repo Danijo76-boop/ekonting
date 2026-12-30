@@ -8,8 +8,8 @@ export default function Page() {
   return (
     <>
       <Entete />
-      <main className="band">
-        <div className="etroit">
+      <main className="band field acces">
+        <div className="etroit clair">
           <MotDePasseOublie />
         </div>
       </main>

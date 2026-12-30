@@ -32,7 +32,7 @@ export default async function Page() {
         <div className="band stack-y">
           <div className="formules">
             {formules.map((f) => (
-              <div className="formule" key={f.id}>
+              <div className={`formule ${f.mois > 1 ? "field phare" : ""}`} key={f.id}>
                 <h2>{f.nom}</h2>
                 <div className="prix">{fcfa(f.prix)}</div>
                 <p>{f.mois === 1 ? "pour un mois" : `pour ${f.mois} mois, soit ${fcfa(Math.round(f.prix / f.mois))} par mois`}</p>
