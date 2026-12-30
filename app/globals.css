@@ -1031,7 +1031,7 @@ svg [role="button"]:focus:not(:focus-visible) {
   outline: none;
 }
 @media (hover: hover) {
-  button:not(.go, .lien, .exo, .ferme, [aria-pressed="true"], :disabled):hover,
+  button:not(.go, .lien, .exo, .ferme, .touche, [data-i], [data-couleur], [aria-pressed="true"], :disabled):hover,
   .btn:not(.go):hover {
     background: color-mix(in srgb, var(--ink) 12%, transparent);
   }
@@ -1426,28 +1426,6 @@ svg [role="button"]:focus:not(:focus-visible) {
 }
 
 /* instruments */
-.clavier svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.clavier rect {
-  stroke: #21120e;
-  stroke-width: 1;
-}
-.clavier .blanche {
-  fill: #fff;
-}
-.clavier .noire {
-  fill: #21120e;
-}
-.clavier .active {
-  fill: var(--or);
-}
-.clavier text {
-  font: 600 7px Figtree, sans-serif;
-  fill: #5b4a44;
-}
 .paper .trou {
   fill: #21120e;
   stroke: #21120e;
@@ -1531,5 +1509,405 @@ svg [role="button"]:focus:not(:focus-visible) {
   }
   #eSignature {
     grid-column: 1;
+  }
+}
+
+/* écran Jouer : images et surfaces à toucher */
+.scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+.scene img {
+  width: 100%;
+  height: auto;
+  max-height: 330px;
+  object-fit: contain;
+}
+#iNote {
+  min-height: 1.1em;
+  color: var(--or);
+}
+.galerie {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.galerie button {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  text-align: left;
+}
+.galerie button[aria-pressed="true"] {
+  background: var(--card);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.galerie img {
+  width: 100%;
+  height: auto;
+}
+.galerie small {
+  display: block;
+  font-weight: 400;
+  color: var(--soft);
+}
+.jeu {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.jeu[hidden],
+#iOctaves[hidden] {
+  display: none;
+}
+.jeu .touche {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #21120e;
+}
+.jeu .touche:focus-visible {
+  outline: 3px solid var(--or);
+  outline-offset: -3px;
+  z-index: 3;
+}
+.jeu i {
+  font-style: normal;
+  font-size: 13px;
+  pointer-events: none;
+}
+.jeu.frettes {
+  background: linear-gradient(#5a3020, #351910);
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 6px 0;
+}
+.jeu.frettes.violon {
+  background: linear-gradient(#2b2320, #0f0b0a);
+}
+.rang {
+  position: relative;
+  display: flex;
+  height: 46px;
+}
+.rang .touche {
+  flex: 1;
+  border-right: 3px solid #d9d2c0;
+}
+.jeu.violon .rang .touche {
+  border-right: 1px solid #ffffff26;
+}
+.rang .vide,
+.jeu.violon .rang .vide {
+  border-right: 7px solid #f4ecd9;
+}
+.rang i {
+  position: relative;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: #f4ecd9;
+}
+.fil {
+  position: absolute;
+  inset: 50% 0 auto;
+  background: linear-gradient(#fff6dc, #b3a27c);
+  pointer-events: none;
+}
+.jeu.touches {
+  position: relative;
+  display: flex;
+  height: 220px;
+  padding: 8px 8px 0;
+  border-radius: 12px;
+  background: #2f150d;
+}
+.jeu .blanche {
+  flex: 1;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 12px;
+  border: 1px solid #8a7a66;
+  border-radius: 0 0 7px 7px;
+  background: linear-gradient(#fff, #f3ecdf);
+}
+.jeu .noire {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  height: 128px;
+  transform: translateX(-50%);
+  border-radius: 0 0 5px 5px;
+  background: linear-gradient(#3a2018, #140906);
+}
+.jeu .noire i {
+  display: none;
+}
+.jeu.lames {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 250px;
+}
+.jeu .lame {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border: 2px solid #4a2010;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #6b3015, #b8683a 45%, #7d3b1c);
+  color: #fff6e0;
+}
+.jeu.kora {
+  display: grid;
+  grid-template-columns: 11fr 10fr;
+  gap: 18px;
+}
+.cordes {
+  display: flex;
+  height: 210px;
+  margin-top: 6px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 40%, #fff6e0, #dca75a);
+}
+.jeu .corde {
+  flex: 1;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 8px;
+  background: linear-gradient(#5c3a1e, #5c3a1e) 50% 0 / 2px calc(100% - 32px) no-repeat;
+}
+.jeu .joue {
+  animation: joue 0.45s ease-out;
+}
+@keyframes joue {
+  from {
+    box-shadow: inset 0 0 0 99px rgb(244 173 39 / 0.85);
+  }
+}
+/* décoration des partitions */
+.feuille {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 10px;
+  padding: 18px 12px;
+  border-radius: 12px;
+  background: #fff;
+  color: #21120e;
+  color-scheme: light;
+}
+.feuille[data-papier="creme"] {
+  background: #fdf3da;
+}
+.feuille[data-papier="ciel"] {
+  background: #e4f1fb;
+}
+.feuille[data-papier="rose"] {
+  background: #fde8ee;
+}
+.feuille[data-papier="vert"] {
+  background: #e6f4e8;
+}
+.feuille[data-cadre="trait"] {
+  outline: 3px solid #a8123e;
+  outline-offset: -8px;
+}
+.feuille[data-cadre="double"] {
+  outline: 9px double #0b4634;
+  outline-offset: -12px;
+}
+.feuille[data-cadre="pagne"] {
+  border: 16px solid #a8123e;
+  border-image: var(--pagne) 16 / 16px / 0 round;
+  border-radius: 0;
+}
+.feuille .paper {
+  background: none;
+  padding-inline: 0;
+}
+.couche {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.decorer .couche {
+  z-index: 0;
+}
+.decorer .entete,
+.decorer .paper {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.place {
+  padding-top: 26%;
+}
+.decorer .place {
+  border-radius: 8px;
+  outline: 2px dashed #21120e40;
+  outline-offset: -2px;
+}
+.objet {
+  position: absolute;
+}
+.objet > img,
+.objet > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.decorer .objet {
+  cursor: move;
+  touch-action: none;
+}
+.objet.choisi {
+  outline: 2px solid #2f55a4;
+  outline-offset: 3px;
+}
+.poignee {
+  display: none;
+  position: absolute;
+  right: -16px;
+  bottom: -16px;
+  width: 28px;
+  height: 28px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #2f55a4;
+  cursor: nwse-resize;
+}
+.choisi .poignee {
+  display: block;
+}
+.motifs,
+.couleurs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.motifs button {
+  width: 46px;
+  padding: 8px;
+  border-radius: 12px;
+  color: var(--accent);
+  border-color: var(--line);
+}
+.motifs svg {
+  display: block;
+  width: 100%;
+}
+.outils .couleurs button {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 3px solid var(--line);
+}
+.outils .couleurs button[aria-pressed="true"] {
+  border-color: var(--ink);
+}
+.opacite {
+  display: grid;
+  font-weight: 600;
+  font-size: 14px;
+}
+#dDeco {
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+  background: var(--card);
+  box-shadow: 0 0 0 6px var(--bg);
+}
+.row:has(#dImage:focus-visible) > label {
+  outline: 3px solid var(--or);
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  #dDeco {
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+    padding: 10px;
+  }
+  #dDeco .motifs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  #dDeco .motifs button {
+    flex: none;
+  }
+}
+@media (max-width: 700px) {
+  .scene {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .scene img {
+    order: -1;
+    max-height: 200px;
+  }
+  .galerie {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .jeu.kora {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .cordes {
+    height: 130px;
+  }
+  .jeu i {
+    font-size: 11px;
+  }
+  .rang i {
+    padding: 1px 4px;
+  }
+  #nav a {
+    flex: 1 1 auto;
+    font-size: min(10.5px, 2.75vw);
+  }
+}
+@media (min-width: 901px) and (max-width: 1090px) {
+  #nav {
+    gap: 0;
+  }
+  #nav a {
+    padding-inline: 5px;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+  }
+  #mini {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 700px) {
+  #iNote {
+    font-size: 44px;
+  }
+  #dDeco .reglages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    font-size: 14px;
+  }
+  #dDeco .reglages select {
+    padding-inline: 6px;
+  }
+}
+@media (hover: none) {
+  #iAide {
+    display: none;
   }
 }

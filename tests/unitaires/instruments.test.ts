@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { accordUkulele, INSTRUMENTS, monture, placer, trousDe } from "../../public/js/instruments.js";
+import { jouable, surface } from "../../public/js/jouer.js";
 import { lire } from "../../public/js/musique.js";
+
+type Rang = { nom?: string; notes: number[] };
+const rangs = (...a: unknown[]) => (surface as (...x: unknown[]) => Rang[])(...a);
 
 describe("instruments", () => {
   const gamme = lire("C5q D5q E5q F5q | G5q A5q B5q C6q");
@@ -60,5 +64,17 @@ describe("instruments", () => {
   it("a tous les fichiers de sons annoncés", () => {
     for (const { sons } of Object.values(INSTRUMENTS) as { sons?: [string, number, number] }[])
       if (sons) for (let k = sons[1]; k <= sons[2]; k += 4) expect(existsSync(`public/audio/${sons[0]}/${k}.mp3`), `${sons[0]}/${k}`).toBe(true);
+  });
+  it("propose une surface de jeu juste pour chaque instrument, sauf la flûte", () => {
+    expect(Object.keys(INSTRUMENTS).filter((i) => !jouable(i))).toEqual(["flute"]);
+    for (const large of [true, false]) {
+      expect(rangs("guitare", large).map((r) => r.notes[0])).toEqual([64, 59, 55, 50, 45, 40]);
+      expect(rangs("violon", large).map((r) => r.notes[0])).toEqual([76, 69, 62, 55]);
+      expect(rangs("kora", large).flatMap((r) => r.notes)).toHaveLength(21);
+      for (const o of [-1, 0, 1]) for (const i of ["piano", "balafon"]) expect(rangs(i, large, o)[0].notes.every((m) => m >= INSTRUMENTS[i as "piano"].etendue[0] && m <= 98)).toBe(true);
+    }
+  });
+  it("a une image pour chaque instrument", () => {
+    for (const i of Object.keys(INSTRUMENTS)) expect(existsSync(`public/images/instruments/${i}.svg`), i).toBe(true);
   });
 });

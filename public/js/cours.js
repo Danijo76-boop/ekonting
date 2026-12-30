@@ -1,7 +1,8 @@
 // Écrans du cours. Aucun contenu Premium n'est écrit ici : il vient de /api/cours, qui vérifie l'abonnement.
 import { chanter } from "./chant.js";
 import { monterDechiffrer } from "./dechiffrer.js";
-import { allumer, dessinerClavier, INSTRUMENTS, monture, preparerSons, sonner, trousDe } from "./instruments.js";
+import { INSTRUMENTS, monture, preparerSons, sonner, trousDe } from "./instruments.js";
+import { monterInstruments } from "./jouer.js";
 import { accordsDe, duree, lire, nomNote, sonsDe } from "./musique.js";
 import { audio, contexte, hz, note } from "./son.js";
 
@@ -1213,6 +1214,7 @@ const ouvert = (id) => !$(id).hidden;
 function volet(id, oui) {
   $(id).hidden = !oui;
   boutonDe(id).setAttribute("aria-expanded", oui);
+  $(id).dispatchEvent(new Event("volet"));
 }
 document.addEventListener("click", (e) => {
   const id = e.target.closest(".volet")?.getAttribute("aria-controls");
@@ -1223,8 +1225,7 @@ document.addEventListener("click", (e) => {
   volet(id, oui);
 });
 /* ---- instrument : un seul réglage pour les deux écrans de partitions ---- */
-let instrument = INSTRUMENTS[get("instrument")] ? get("instrument") : "guitare",
-  mont = null;
+let instrument = INSTRUMENTS[get("instrument")] ? get("instrument") : "guitare";
 for (const i of ["sInst", "dInst"]) {
   $(i).innerHTML = Object.entries(INSTRUMENTS).map(([k, x]) => `<option value="${k}">${x.nom}</option>`).join(""); // prettier-ignore
   $(i).value = instrument;
@@ -1252,8 +1253,6 @@ async function sonsPrets(bouton, id, hauteurs) {
 }
 const light = (i) => {
   document.querySelectorAll("#score .now").forEach((e) => e.classList.remove("now"));
-  const n = i < 0 ? null : bars.flat()[i];
-  allumer($("sClavier"), n?.m != null && mont ? mont.joue(n) : null);
   if (i < 0 || !els[i]) return;
   els[i].forEach((e) => e.classList.add("now"));
   const r = els[i][0]?.getBoundingClientRect();
@@ -1267,9 +1266,7 @@ async function drawScore() {
     m = monture(instrument, b);
   const e = await engrave("score", b, s.tonalite, s.mesure, $("sNames").checked, { inst: m });
   if (me === job) {
-    mont = m;
     $("sInstTexte").textContent = m.texte ?? "";
-    dessinerClavier($("sClavier"), m, b);
     preparerSons(m.id, b.flat().filter((n) => n.m != null).map(m.joue)).catch(() => {}); // prettier-ignore
     bars = b;
     els = e;
@@ -1561,6 +1558,7 @@ const V = [
   ["gammes", "Gammes", "M9 18V5l10-2v12M9 18a3 2 0 11-6 0 3 2 0 016 0M19 15a3 2 0 11-6 0 3 2 0 016 0"],
   ["partitions", "Partitions", "M4 7h16M4 11h16M4 15h16M4 19h16M9 17V4l6-1v12"],
   ["dechiffrer", "Déchiffrer", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 10h10M7 14h6M15.5 14.5a2 1.5 0 103 0 2 1.5 0 10-3 0"],
+  ["instruments", "Jouer", "M4 5h16v14H4zM9.500 5v14M14.500 5v14M8 5v8h3V5M13 5v8h3V5"],
   ["accordeur", "Accorder", "M3 17a9 9 0 0118 0M12 17l3-7"],
   ["guide", "Guide", "M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14"],
 ];
@@ -1568,6 +1566,7 @@ $("nav").innerHTML = V.map(
   (v) =>
     `<a href="#${v[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${v[2]}"/></svg>${v[1]}</a>`,
 ).join("");
+const instruments = monterInstruments();
 let view = "";
 function route() {
   const h = location.hash.slice(1),
@@ -1587,6 +1586,8 @@ function route() {
     .querySelectorAll("#nav a")
     .forEach((a) => (a.hash === "#" + v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   scrollTo(0, 0);
+  if (v === "instruments") instruments.ouvrir();
+  else instruments.fermer();
   scores();
 }
 addEventListener("hashchange", route);

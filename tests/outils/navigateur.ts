@@ -10,11 +10,11 @@ export class Navigateur {
     public origine = "http://localhost:3000",
   ) {}
 
-  async appeler(route: Route, corps?: unknown, params: Record<string, string> = {}) {
+  async appeler(route: Route, corps?: unknown, params: Record<string, string> = {}, recherche = "") {
     // Une seule requête à la fois par test : le contexte est repris juste avant l'appel.
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     actif = this;
-    const r = await route(new Request("http://localhost:3000/api/test", corps === undefined ? {} : { method: "POST", body: JSON.stringify(corps) }), {
+    const r = await route(new Request("http://localhost:3000/api/test" + recherche, corps === undefined ? {} : { method: "POST", body: JSON.stringify(corps) }), {
       params: Promise.resolve(params),
     } as never);
     return { status: r.status, corps: await r.json() };

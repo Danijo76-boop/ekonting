@@ -185,29 +185,3 @@ export function sonner(id, m, t = 0, d = 0.8, v = 0.6) {
   }
   return g;
 }
-
-/* Clavier de piano : de quoi montrer toute la mélodie, les touches à enfoncer sont remplies par allumer(). */
-export function dessinerClavier(boite, m, bars) {
-  boite.hidden = !m.clavier;
-  boite.textContent = "";
-  const l = bars.flat().filter((n) => n.m != null).map(m.joue); // prettier-ignore
-  if (!m.clavier || !l.length) return;
-  const bas = Math.floor(Math.min(...l) / 12) * 12,
-    haut = Math.max(bas + 23, Math.ceil((Math.max(...l) + 1) / 12) * 12 - 1),
-    noire = (k) => [1, 3, 6, 8, 10].includes(k % 12);
-  let x = 0,
-    blanches = "",
-    noires = "";
-  for (let k = bas; k <= haut; k++)
-    if (noire(k)) noires += `<rect data-m="${k}" class="noire" x="${x - 7}" y="1" width="14" height="56" rx="2"/>`;
-    else {
-      blanches += `<rect data-m="${k}" class="blanche" x="${x}" y="1" width="24" height="90" rx="3"/>`;
-      if (k % 12 === 0) blanches += `<text x="${x + 12}" y="84" text-anchor="middle">Do</text>`;
-      x += 24;
-    }
-  boite.innerHTML = `<svg viewBox="-1 0 ${x + 2} 92" style="max-width:${Math.round(x * 1.5)}px" role="img" aria-label="Clavier de piano">${blanches}${noires}</svg>`;
-}
-export const allumer = (boite, m) => {
-  for (const e of boite.querySelectorAll(".active")) e.classList.remove("active");
-  if (m != null) boite.querySelector(`[data-m="${m}"]`)?.classList.add("active");
-};

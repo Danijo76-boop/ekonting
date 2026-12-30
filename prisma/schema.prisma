@@ -257,6 +257,8 @@ model PartitionPerso {
   arrangeur     String?
   // Personne qui a écrit ou déchiffré la partition.
   signature     String?
+  // Cadre, papier, images et motifs : voir lib/serveur/decor.ts.
+  decor         Json?
   tonalite      String
   mesure        String
   // Entre 30 et 240 (vérifié par la base).

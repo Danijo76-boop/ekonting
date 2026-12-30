@@ -1,7 +1,8 @@
 // Écran « Déchiffrer » : lit une photo, un PDF ou un MusicXML, puis laisse corriger, écouter et enregistrer la partition.
 // Les fichiers sont lus dans le navigateur : ils ne partent jamais vers le serveur.
 import { preparerChant } from "./chant.js";
-import { accordUkulele, allumer, dessinerClavier, INSTRUMENTS, monture, preparerSons, sonner } from "./instruments.js";
+import { estVide, monterDecor } from "./decor.js";
+import { accordUkulele, INSTRUMENTS, monture, preparerSons, sonner } from "./instruments.js";
 import {
   accordsDe,
   armureDe,
@@ -218,7 +219,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     } else r = depuisMusicXML(source.doc, rang);
     // Relire la même partition garde ce que l'élève a déjà écrit dans la fiche.
     const relue = P?.source === source,
-      connus = relue ? { ...fiche(), id: P.id } : { titre: r.titre || source.titre, ...(source.genre === "xml" ? creditsXML(source.doc) : {}), signature: derniereSignature() };
+      connus = relue ? { ...fiche(), id: P.id, decor: decor.valeur(), decorPret: P.decorPret, decorChange } : { titre: r.titre || source.titre, ...(source.genre === "xml" ? creditsXML(source.doc) : {}), signature: derniereSignature() };
     ouvrir({ ...connus, tonalite: tonalite ?? r.tonalite, mesure: r.mesure, tempo: r.tempo ? Math.min(240, Math.max(30, Math.round(r.tempo))) : 80, voix: r.voix ?? [{ nom: "", octave: r.octave ?? 0, bars: r.bars }], source });
     if (!relue) volet("dFiche", true);
     modifie = true;
@@ -295,9 +296,9 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
   }
 
   /* ---- compte ---- */
-  async function envoyer(methode, corps) {
+  async function envoyer(methode, corps, suite = "") {
     try {
-      const r = await fetch("/api/partitions", { method: methode, headers: corps && { "Content-Type": "application/json" }, body: corps && JSON.stringify(corps), cache: "no-store" });
+      const r = await fetch("/api/partitions" + suite, { method: methode, headers: corps ? { "Content-Type": "application/json" } : undefined, body: corps ? JSON.stringify(corps) : undefined, cache: "no-store" });
       if (r.status === 401) {
         location.assign("/connexion?raison=inactivite&suite=/cours");
         return { ok: false, erreur: "Connexion requise." };
@@ -341,12 +342,30 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
   const FICHE = [["titre", "dTitre"], ["compositeur", "dCompositeur"], ["auteur", "dAuteur"], ["arrangeur", "dArrangeur"], ["signature", "dSignature"]]; // prettier-ignore
   const fiche = () => Object.fromEntries(FICHE.map(([k, i]) => [k, $(i).value.trim()]));
   const derniereSignature = () => miennes.find((p) => p.signature)?.signature ?? "";
-  const fermer = () => ["dReglages", "dOutils", "dFiche"].forEach((i) => volet(i, false));
+  const fermer = () => ["dReglages", "dOutils", "dFiche", "dDeco"].forEach((i) => volet(i, false));
   function entete() {
     const f = fiche();
     $("eTitre").textContent = f.titre || "Sans titre";
     $("eCredits").textContent = [f.compositeur && `Musique : ${f.compositeur}`, f.auteur && `Paroles : ${f.auteur}`, f.arrangeur && `Arrangement : ${f.arrangeur}`].filter(Boolean).join("\n");
     $("eSignature").textContent = f.signature;
+  }
+
+  /* ---- décoration ---- */
+  let decorChange = false;
+  const decor = monterDecor({ modifier: () => (modifie = decorChange = true), dire, ouvert: () => ouvert("dDeco") });
+  $("dDeco").addEventListener("volet", () => decor.basculer());
+  /* Les images d'une partition enregistrée arrivent après ses notes. Tant qu'elles manquent, on ne peut ni les changer ni les écraser. */
+  async function chargerDecor(p) {
+    const boutonDeco = document.querySelector('[aria-controls="dDeco"]');
+    boutonDeco.disabled = !p.decorPret;
+    decor.ouvrir(p.decor);
+    if (p.decorPret) return;
+    const r = await envoyer("GET", null, `/decor?id=${encodeURIComponent(p.id)}`);
+    if (P !== p) return;
+    if (!r.ok) return dire("Les images de cette partition n’ont pas pu se charger. " + r.erreur, true);
+    p.decorPret = true;
+    decor.ouvrir(r.decor);
+    boutonDeco.disabled = false;
   }
 
   /* ---- atelier ---- */
@@ -363,6 +382,9 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     for (const [k, i] of FICHE) $(i).value = p[k] || "";
     entete();
     fermer();
+    p.decorPret ??= !p.id;
+    decorChange = !!p.decorChange;
+    chargerDecor(p);
     $("dTon").value = p.tonalite;
     $("dMesure").value = p.mesure;
     $("dTempo").value = p.tempo;
@@ -443,7 +465,6 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     els[choix]?.forEach((e) => e.classList.add("choisie"));
     const n = plat()[choix];
     if (!n) return;
-    allumer($("dClavier"), n.m == null ? null : mont.joue(n));
     $("dNote").textContent = n.l === "R" ? "Silence" : mont.dire ? mont.dire(n) : `${nomNote(n)}, ${["corde de Mi grave", "corde de La", "corde de Ré", "corde de Sol", "corde de Si", "corde de Mi aigu"][n.s]}, ${n.f ? "case " + n.f : "à vide"}`;
     $("dOutils").querySelectorAll("[data-d]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.d === n.d));
     for (const [k, v] of [["dot", n.dot], ["tri", n.tri], ["tie", n.tie], ["silence", n.l === "R"]]) $("dOutils").querySelector(`[data-a="${k}"]`).setAttribute("aria-pressed", !!v); // prettier-ignore
@@ -468,13 +489,11 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         if (enLecture()) return;
         choix = i;
         repere();
-        if (!ouvert("dOutils")) entendre();
       },
     });
     if (moi !== dessin) return;
     els = e;
     $("dScore").scrollLeft = defile;
-    dessinerClavier($("dClavier"), mont, bars);
     preparerSons(mont.id, plat().filter((n) => n.m != null).map(mont.joue)).catch(() => {}); // prêts si l'on touche une note
     $("dFaux").textContent = faux.size
       ? `En jaune : ${faux.size > 1 ? `${faux.size} mesures dont la durée ne tombe pas juste` : "une mesure dont la durée ne tombe pas juste"}. Touchez « Corriger », puis la note à changer, ou changez la mesure.`
@@ -729,7 +748,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       fin: () => {
         $("dJouer").textContent = "Écouter";
         // La correction en cours reprend là où elle était, sauf si un autre volet a été ouvert entre-temps.
-        if (corrigeait && !["dReglages", "dFiche"].some(ouvert)) volet("dOutils", true);
+        if (corrigeait && !["dReglages", "dFiche", "dDeco"].some(ouvert)) volet("dOutils", true);
       },
       boucle: () => $("dBoucle").checked,
     });
@@ -767,6 +786,8 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     e.preventDefault();
     survol(false);
     if (!pret()) return;
+    // Pendant la décoration, une image lâchée se pose sur la partition au lieu d'être déchiffrée.
+    if (ouvert("dDeco") && !$("dAtelier").hidden) return void decor.ajouterImages([...e.dataTransfer.files]);
     $("dDepot").scrollIntoView({ block: "center" });
     recevoir(e.dataTransfer.files);
   });
@@ -801,14 +822,23 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     $("dSauver").disabled = true;
     const ouverte = P,
       r = await envoyer("POST", P.id ? { ...c, id: P.id } : c);
+    if (r.ok) ouverte.id = r.id;
+    let decorRate = "";
+    if (r.ok && decorChange && ouverte.decorPret) {
+      decorChange = false;
+      const d = await envoyer("PUT", { id: r.id, decor: estVide(decor.valeur()) ? null : decor.valeur() }, "/decor");
+      if (!d.ok) {
+        decorChange = true;
+        decorRate = d.erreur;
+      }
+    }
     $("dSauver").disabled = false;
     if (!r.ok) return dire("Pas enregistré. " + r.erreur, true);
-    ouverte.id = r.id;
-    modifie = false;
+    modifie = decorChange;
     $("dSuppr").hidden = false;
     miennes = [{ partition: c.voix?.[0].partition, voix: null, ...c, id: r.id }, ...miennes.filter((p) => p.id !== r.id)];
     lister();
-    dire("Partition enregistrée sur votre compte.");
+    dire(decorRate ? `Partition enregistrée, mais pas ses images. ${decorRate}` : "Partition enregistrée sur votre compte.", !!decorRate);
   };
   $("dSuppr").onclick = async () => {
     if (!confirm(`Supprimer « ${$("dTitre").value || P.titre} » de votre compte ?`)) return;

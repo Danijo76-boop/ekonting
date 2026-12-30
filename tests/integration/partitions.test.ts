@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { POST as supprimerCompte } from "@/app/api/compte/supprimer/route";
+import { GET as lireDecor, PUT as garderDecor } from "@/app/api/partitions/decor/route";
 import { DELETE, GET, POST } from "@/app/api/partitions/route";
 import { db } from "@/lib/serveur/db";
 import { MAX_PARTITIONS } from "@/lib/serveur/partitions";
@@ -56,6 +57,42 @@ describe.skipIf(!baseDisponible)("partitions personnelles", () => {
     // Revenir à une seule mélodie efface les autres voix.
     expect((await nav.appeler(POST, { ...P, id: c.corps.id })).status).toBe(200);
     expect((await nav.appeler(GET)).corps.partitions[0].voix).toBeNull();
+  });
+
+  it("garde la décoration à part, sans la mêler à la liste, et refuse tout ce qui n'est pas une image ou un motif connu", async () => {
+    const a = (await eleveConnecte()).nav,
+      b = (await eleveConnecte()).nav;
+    const id = (await a.appeler(POST, P)).corps.id as string,
+      ou = `?id=${id}`;
+    const place = { z: "bas", x: 0.5, y: 0.5, l: 0.2, r: 0, o: 1 },
+      image = { t: "image", src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", ...place },
+      motif = { t: "motif", n: "fleur", c: "#a8123e", ...place },
+      decor = { cadre: "pagne", papier: "creme", place: "bas", objets: [image, motif] };
+    expect((await a.appeler(lireDecor, undefined, {}, ou)).corps).toEqual({ decor: null });
+    expect((await a.appeler(garderDecor, { id, decor })).status).toBe(200);
+    expect((await a.appeler(lireDecor, undefined, {}, ou)).corps).toEqual({ decor });
+    expect((await a.appeler(GET)).corps.partitions[0]).not.toHaveProperty("decor");
+    // Enregistrer les notes ne touche pas aux images.
+    await a.appeler(POST, { ...P, id });
+    expect((await a.appeler(lireDecor, undefined, {}, ou)).corps).toEqual({ decor });
+    expect((await b.appeler(lireDecor, undefined, {}, ou)).status).toBe(404);
+    expect((await b.appeler(garderDecor, { id, decor: null })).status).toBe(404);
+    expect((await new Navigateur().appeler(lireDecor, undefined, {}, ou)).status).toBe(401);
+    const objets = [
+      { ...image, src: "https://exemple.test/a.png" },
+      { ...image, src: "data:image/svg+xml;base64,PHN2Zz4=" },
+      { ...image, src: "data:image/png;base64,PHNjcmlwdD4=" },
+      { ...image, src: "data:image/png;base64,iVBORw0KGgo" + "A".repeat(160_000) },
+      { ...image, x: 2 },
+      { ...image, l: "1" },
+      { ...motif, n: "<b>" },
+      { ...motif, c: "red;x" },
+      null,
+    ];
+    for (const o of objets) expect((await a.appeler(garderDecor, { id, decor: { ...decor, objets: [o] } })).status).toBe(400);
+    for (const faux of [{ cadre: "x" }, { papier: 1 }, { place: "" }, { objets: Array(13).fill(motif) }, { objets: "x" }]) expect((await a.appeler(garderDecor, { id, decor: { ...decor, ...faux } })).status).toBe(400);
+    expect((await a.appeler(garderDecor, { id, decor: null })).status).toBe(200);
+    expect((await a.appeler(lireDecor, undefined, {}, ou)).corps).toEqual({ decor: null });
   });
 
   it("limite le nombre de partitions et les efface avec le compte", async () => {
