@@ -1,5 +1,6 @@
 // Écran « Déchiffrer » : lit une photo, un PDF ou un MusicXML, puis laisse corriger, écouter et enregistrer la partition.
 // Les fichiers sont lus dans le navigateur : ils ne partent jamais vers le serveur.
+import { preparerChant } from "./chant.js";
 import {
   accordsDe,
   armureDe,
@@ -80,7 +81,8 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
   $("dMesure").innerHTML = MESURES.map((m) => `<option value="${m}">${m === "libre" ? "Rythme libre" : m}</option>`).join("");
 
   /* ---- lecture des images, dans une tâche séparée ---- */
-  let tache = null,
+  let ecoute = null, // dernier appui sur « Écouter »
+    tache = null,
     demandes = new Map(),
     num = 0;
   const demander = (q, transfert = []) =>
@@ -584,16 +586,36 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     stopSeq();
     dessiner();
   };
-  $("dVitesse").onchange = $("dAvec").onchange = $("dToutes").onchange = () => stopSeq();
-  $("dJouer").onclick = () => {
+  $("dSon").onchange = $("dVitesse").onchange = $("dAvec").onchange = $("dToutes").onchange = () => stopSeq();
+  $("dJouer").onclick = async () => {
     if (enLecture()) return stopSeq();
     audio();
-    const toutes = P.voix.length > 1 && $("dToutes").checked;
+    const toutes = P.voix.length > 1 && $("dToutes").checked,
+      chant = $("dSon").value === "chant",
+      place = (i) => (toutes ? -0.45 + (0.9 * i) / (P.voix.length - 1) : 0),
+      autres = toutes
+        ? P.voix.map((x, i) => ({ bars: x.bars, hauteur: (n) => chantee(n, x.octave), chant: chant ? place(i) : undefined })).filter((_, i) => i !== v)
+        : [],
+      // Chantée ou avec les autres, chaque voix reprend sa hauteur de chant. Seule à la guitare, elle garde celle de la tablature.
+      hauteur = toutes || chant ? (n) => chantee(n, P.voix[v].octave) : undefined;
+    if (chant) {
+      const piece = bars,
+        essai = (ecoute = {});
+      $("dJouer").textContent = "Chargement…";
+      try {
+        await preparerChant([{ bars, hauteur }, ...autres].flatMap((x) => x.bars.flat().filter((n) => n.m != null).map(x.hauteur)));
+      } catch {
+        if (essai === ecoute) dire("Les voix chantées n’ont pas pu se charger. Vérifiez la connexion ou choisissez le son de guitare.", true);
+        return void ($("dJouer").textContent = "Écouter");
+      }
+      if (essai !== ecoute || enLecture()) return;
+      if (piece !== bars || $("v-dechiffrer").hidden) return void ($("dJouer").textContent = "Écouter");
+    }
     jouerMorceau(bars, (+$("dTempo").value || 80) * $("dVitesse").value, {
       sons: $("dAvec").checked ? sonsDe : null,
-      // Ensemble, chaque voix reprend sa hauteur chantée.
-      hauteur: toutes ? (n) => chantee(n, P.voix[v].octave) : undefined,
-      autres: toutes ? P.voix.filter((_, i) => i !== v).map((x) => ({ bars: x.bars, hauteur: (n) => chantee(n, x.octave) })) : [],
+      hauteur,
+      autres,
+      chant: chant ? place(v) : undefined,
       repere: (i) => {
         document.querySelectorAll("#dScore .now").forEach((e) => e.classList.remove("now"));
         if (i < 0) return;

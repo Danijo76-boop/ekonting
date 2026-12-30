@@ -11,6 +11,8 @@ export function audio() {
   if (ac.state !== "running") ac.resume().catch(() => {});
   return ac;
 }
+/* Où brancher un son : le compresseur commun évite la saturation. */
+export const sortie = () => out;
 export const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 export function pluck(sr, f, sec = 2.6) {
   const N = Math.round(sr / f - 0.5),

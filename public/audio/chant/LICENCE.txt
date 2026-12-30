@@ -1,0 +1,5 @@
+Voix de chœur extraites de la banque de sons « Fluid (R3) General MIDI », de Frank Wen.
+Notes rendues par le projet midi-js-soundfonts : https://github.com/gleitz/midi-js-soundfonts
+Licence Creative Commons Attribution 3.0 US : https://creativecommons.org/licenses/by/3.0/us/
+Modifications : une note sur trois gardée, passage en mono, nouvelle compression.
+Le nom de chaque fichier est le numéro MIDI de la note.

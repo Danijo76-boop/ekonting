@@ -1,4 +1,5 @@
 // Écrans du cours. Aucun contenu Premium n'est écrit ici : il vient de /api/cours, qui vérifie l'abonnement.
+import { chanter } from "./chant.js";
 import { monterDechiffrer } from "./dechiffrer.js";
 import { accordsDe, duree, lire, nomNote, sonsDe } from "./musique.js";
 import { audio, contexte, hz, note } from "./son.js";
@@ -269,7 +270,10 @@ function playEv(ev, len, mark, done, loop) {
   const go = (t0) => {
     for (const e of ev) {
       const t = t0 + e.t;
-      if (e.m != null) {
+      if (e.m != null && e.chant != null)
+        // Les notes chantées se préparent au fil du morceau : les vieux téléphones suivent.
+        me.ev.push(setTimeout(() => me.gs.push(chanter(e.m, t, e.d, e.v ?? 1, e.chant)), Math.max(0, (t - 1.5 - a.currentTime) * 1000)));
+      else if (e.m != null) {
         const g = note(e.m, t, e.v ?? 0.6);
         g.gain.setTargetAtTime(0, t + e.d, 0.06);
         me.gs.push(g);
@@ -1194,8 +1198,9 @@ $("sNames").onchange = () => {
   drawScore();
 };
 $("sSpeed").onchange = $("sChord").onchange = () => stopSeq();
-/* autres : mélodies des autres voix, plus douces, recalées au début de chaque mesure. hauteur : rend la note à jouer. */
-function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hauteur = (n) => n.m }) {
+/* autres : mélodies des autres voix, plus douces, recalées au début de chaque mesure. hauteur : rend la note à jouer.
+   chant : place de la voix entre gauche et droite, pour une voix humaine au lieu de la guitare. */
+function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hauteur = (n) => n.m, chant }) {
   const q = 60 / tempo,
     ev = [];
   let t = 0,
@@ -1205,7 +1210,7 @@ function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hau
     const d = duree(n) * q,
       tied = last?.tie;
     if (tied) last.d += d;
-    const e = { t, d, i: i++, c: sons && n.c ? sons(n.c) : null, m: tied || n.m == null ? null : hauteur(n) };
+    const e = { t, d, i: i++, chant, c: sons && n.c ? sons(n.c) : null, m: tied || n.m == null ? null : hauteur(n) };
     ev.push(e);
     last = tied ? Object.assign(last, { tie: n.tie }) : Object.assign(e, { tie: n.tie });
     t += d;
@@ -1224,7 +1229,7 @@ function jouerMorceau(bars, tempo, { sons, repere, fin, boucle, autres = [], hau
       for (const n of b) {
         const d = duree(n) * q;
         if (avant?.tie) avant.d += d;
-        else if (n.m != null) ev.push((avant = { t: u, d, m: v.hauteur(n), v: 0.34 }));
+        else if (n.m != null) ev.push((avant = { t: u, d, m: v.hauteur(n), chant: v.chant, v: v.chant == null ? 0.34 : 0.5 }));
         if (n.m == null) avant = null;
         else avant.tie = n.tie;
         u += d;
