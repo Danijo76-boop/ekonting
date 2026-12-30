@@ -1,0 +1,130 @@
+import Script from "next/script";
+import Entete from "@/components/Entete";
+import { fcfa } from "@/lib/dates";
+import { formulesEnVente } from "@/lib/serveur/abonnement";
+import { compteCourant } from "@/lib/serveur/auth";
+import { db } from "@/lib/serveur/db";
+
+// Mi mineur, le premier accord du cours : case et doigt par corde, de la plus aiguë (en haut) à la plus grave.
+const CORDES = [
+  { nom: "Mi aigu", note: 64 },
+  { nom: "Si", note: 59 },
+  { nom: "Sol", note: 55 },
+  { nom: "Ré", note: 52, doigt: 3 },
+  { nom: "La", note: 47, doigt: 2 },
+  { nom: "Mi grave", note: 40 },
+];
+
+// Manche à jouer : glisser le doigt en travers des cordes les fait sonner.
+const Manche = () => (
+  <svg
+    id="manche"
+    className="manche"
+    viewBox="0 0 1200 270"
+    preserveAspectRatio="xMinYMid slice"
+    role="group"
+    aria-label="Manche de guitare à jouer, accord de Mi mineur"
+  >
+    <rect y="10" width="1200" height="250" fill="var(--wood)" />
+    <rect y="250" width="1200" height="10" fill="var(--wood2)" />
+    <rect x="60" y="8" width="12" height="254" rx="2" fill="#f4ecd9" />
+    {[300, 520, 730, 930, 1118].map((x) => (
+      <rect key={x} x={x} y="10" width="5" height="250" fill="#d6d3cc" />
+    ))}
+    {[625, 1024].map((x) => (
+      <circle key={x} cx={x} cy="135" r="11" fill="#e9e4d6" opacity=".6" />
+    ))}
+    {CORDES.map((c, i) => (
+      <g key={c.nom} data-note={c.note} role="button" tabIndex={0} aria-label={`Corde de ${c.nom}`}>
+        <rect y={i ? 12 + i * 41 : 0} width="1200" height={i % 5 ? 41 : 60} fill="transparent" />
+        <line x1="0" x2="1200" y1={32 + i * 41} y2={32 + i * 41} stroke={i > 2 ? "#d9b36c" : "#e8e8e6"} strokeWidth={1.4 + i * 0.75} />
+        {c.doigt && (
+          <>
+            <circle cx="446" cy={32 + i * 41} r="19" fill="#fff" />
+            <text x="446" y={39 + i * 41} textAnchor="middle" fontSize="20" fontWeight="600" fill="#21120e">
+              {c.doigt}
+            </text>
+          </>
+        )}
+      </g>
+    ))}
+  </svg>
+);
+
+export default async function Accueil() {
+  const [moi, semaines, formules] = await Promise.all([
+    compteCourant(),
+    db.contenu.findMany({ where: { type: "semaine", publie: true }, orderBy: { ordre: "asc" }, select: { id: true, titre: true, acces: true } }),
+    formulesEnVente(),
+  ]);
+  return (
+    <>
+      <Entete />
+      <main>
+        <div className="field">
+          <div className="band stack-y">
+            <h1>Jouez votre premier accord maintenant</h1>
+            <p>
+              Glissez le doigt en travers des cordes : c’est un Mi mineur, deux doigts suffisent. Huit semaines plus tard, à 20 minutes par jour, vous jouez une
+              chanson entière.
+            </p>
+            <div className="row">
+              <a className="btn go" href={moi ? "/cours" : "/inscription"}>
+                {moi ? "Reprendre mon cours" : "Commencer gratuitement"}
+              </a>
+              <button id="gratter">Gratter l’accord</button>
+            </div>
+          </div>
+          <Manche />
+        </div>
+        <div className="band stack-y">
+          <h2>Le programme, semaine par semaine</h2>
+          <ol className="weeks" style={{ listStyle: "none", padding: 0 }}>
+            {semaines.map((s, i) => (
+              <li key={s.id} style={{ borderTop: "2px solid var(--ink)", padding: "16px 0", margin: 0 }}>
+                <b>{i + 1}</b>
+                <br />
+                <strong>{s.titre}</strong>
+                <br />
+                {s.acces === "gratuit" ? "Gratuit" : "Premium"}
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="band formules">
+          <div className="formule">
+            <h2>Gratuit</h2>
+            <ul>
+              <li>Les deux premières semaines, avec les accords Em et Am</li>
+              <li>Au clair de la lune et l’Ode à la joie, en partition et tablature</li>
+              <li>L’accordeur au micro, le métronome et le guide</li>
+            </ul>
+          </div>
+          <div className="formule">
+            <h2>Premium</h2>
+            <ul>
+              <li>Les 8 semaines, tous les accords et toutes les gammes</li>
+              <li>Toutes les partitions et le jeu des notes du manche</li>
+              <li>L’historique de vos séances et vos records</li>
+            </ul>
+            <p>
+              {formules.map((f) => `${fcfa(f.prix)} ${f.mois === 1 ? "par mois" : f.mois === 12 ? "par an" : `pour ${f.mois} mois`}`).join(" ou ")}, sans
+              prélèvement automatique.
+            </p>
+            <a className="btn" href="/abonnement">
+              Voir les formules
+            </a>
+          </div>
+        </div>
+        <div className="band stack-y">
+          <h2>Pourquoi Ekonting ?</h2>
+          <p>
+            L’ekonting est le luth à trois cordes des Diolas de Casamance. Bien avant les méthodes écrites, on l’apprenait en écoutant et en jouant avec les autres. Ce cours de guitare porte son nom
+            pour garder cet esprit : écouter, essayer, transmettre.
+          </p>
+        </div>
+      </main>
+      <Script type="module" src="/js/accueil.js" strategy="afterInteractive" crossOrigin="anonymous" />
+    </>
+  );
+}

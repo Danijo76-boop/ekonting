@@ -1,0 +1,39 @@
+name: Vérifications
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: verifications-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verifications:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Base jetable, uniquement pour les tests.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: guitare
+          POSTGRES_PASSWORD: guitare
+          POSTGRES_DB: guitare_tests
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U guitare" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://guitare:guitare@localhost:5432/guitare_tests
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run types
+      - run: npm run lint
+      - run: npm run db:migrer && npm run db:contenu
+      - run: npm test

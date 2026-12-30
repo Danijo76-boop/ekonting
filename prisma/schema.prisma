@@ -1,0 +1,246 @@
+// Base de données du site de guitare (PostgreSQL), indépendante de celle de KEUR GUI.
+// Les montants sont en FCFA, sans décimales.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────── Comptes et connexion (repris de KEUR GUI) ─────────────
+
+enum Role {
+  eleve
+  admin
+}
+
+model Utilisateur {
+  id                String    @id @default(cuid())
+  // Toujours en minuscules (vérifié par la base).
+  email             String    @unique
+  nom               String
+  // Empreinte bcrypt, jamais le mot de passe lui-même.
+  motDePasseHash    String
+  role              Role      @default(eleve)
+  // Numéro vérifié, format international (+221771234567) : reçoit le code de connexion.
+  whatsapp          String?
+  suspendu          Boolean   @default(false)
+  inscritLe         DateTime  @default(now())
+  derniereConnexion DateTime?
+
+  sessions     Session[]
+  defisOTP     DefiOTP[]
+  paiements    Paiement[]
+  abonnements  Abonnement[]
+  progressions Progression[]
+  scores       ScoreChangement[]
+  pratiques    JourPratique[]
+}
+
+// Le navigateur garde un jeton secret ; la base n'en conserve que l'empreinte.
+model Session {
+  id               String      @id @default(cuid())
+  jetonHash        String      @unique
+  utilisateurId    String
+  utilisateur      Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  creeLe           DateTime    @default(now())
+  expireLe         DateTime
+  // Au-delà du délai d'inactivité, la session est fermée.
+  derniereActivite DateTime    @default(now())
+
+  @@index([utilisateurId])
+  @@index([expireLe])
+}
+
+enum ButOTP {
+  connexion
+  reinitialisation
+}
+
+enum CanalOTP {
+  whatsapp
+  sms
+  email
+}
+
+// Code à 6 chiffres demandé après le mot de passe. Seules les empreintes du jeton et du code sont gardées.
+model DefiOTP {
+  id            String      @id @default(cuid())
+  jetonHash     String      @unique
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  but           ButOTP      @default(connexion)
+  numero        String?
+  canal         CanalOTP?
+  codeHash      String?
+  envoyeLe      DateTime?
+  envois        Int         @default(0)
+  essais        Int         @default(0)
+  expireLe      DateTime
+  creeLe        DateTime    @default(now())
+
+  @@index([utilisateurId])
+  @@index([expireLe])
+}
+
+// Compteurs d'essais (connexion, inscription, envois de codes), par compte et par adresse IP.
+model Tentative {
+  cle   String   @id
+  nb    Int      @default(1)
+  debut DateTime @default(now())
+
+  @@index([debut])
+}
+
+// Erreurs, alertes et actions d'administration. Sans lien vers le compte : le journal survit à sa suppression.
+model JournalTechnique {
+  id            String   @id @default(cuid())
+  date          DateTime @default(now())
+  niveau        String
+  categorie     String?
+  message       String
+  details       Json?
+  requeteId     String?
+  route         String?
+  utilisateurId String?
+
+  @@index([date])
+  @@index([niveau, date])
+}
+
+// ───────────── Abonnement et paiement Wave ─────────────
+
+// Formule en vente. Pour changer un prix : désactiver l'ancienne formule et en créer une nouvelle.
+model Formule {
+  id     String  @id // premium-mois, premium-an
+  nom    String
+  prix   Int
+  mois   Int
+  active Boolean @default(true)
+
+  paiements Paiement[]
+}
+
+enum StatutPaiement {
+  en_attente
+  paye
+  echoue
+  expire
+}
+
+model Paiement {
+  id            String         @id @default(cuid())
+  utilisateurId String
+  // Restrict : un compte qui a payé ne s'efface pas, il s'anonymise, pour garder la comptabilité.
+  utilisateur   Utilisateur    @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  formuleId     String
+  formule       Formule        @relation(fields: [formuleId], references: [id], onDelete: Restrict)
+  // Copiés de la formule au moment de l'achat : un changement de prix ne modifie pas l'historique.
+  montant       Int
+  mois          Int
+  statut        StatutPaiement @default(en_attente)
+  waveSessionId String?        @unique
+  waveLien      String?
+  creeLe        DateTime       @default(now())
+  payeLe        DateTime?
+
+  abonnement Abonnement?
+
+  @@index([utilisateurId, creeLe])
+  @@index([statut, creeLe])
+}
+
+// Une ligne par période d'accès Premium. Premium = il existe une période en cours, non annulée.
+model Abonnement {
+  id            String      @id @default(cuid())
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  // Unique : un paiement ne peut ouvrir qu'une seule période. Vide pour un accès offert par un administrateur.
+  paiementId    String?     @unique
+  paiement      Paiement?   @relation(fields: [paiementId], references: [id], onDelete: Restrict)
+  debut         DateTime
+  fin           DateTime
+  // Remboursement ou fraude : l'accès s'arrête sans effacer l'historique.
+  annuleLe      DateTime?
+  creeLe        DateTime    @default(now())
+
+  @@index([utilisateurId, fin])
+}
+
+// ───────────── Contenu pédagogique ─────────────
+
+enum TypeContenu {
+  semaine
+  exercice
+  accord
+  gamme
+  morceau
+}
+
+enum Acces {
+  gratuit
+  premium
+}
+
+// Tout ce qui s'apprend. « acces » est la seule règle qui décide si un contenu est réservé aux abonnés.
+model Contenu {
+  id        String      @id // accord-em, morceau-greensleeves
+  type      TypeContenu
+  titre     String
+  ordre     Int
+  niveau    String?
+  acces     Acces       @default(premium)
+  publie    Boolean     @default(false)
+  // Selon le type : doigtés, notes de la gamme, partition, étapes. Vérifié par le serveur à l'écriture.
+  donnees   Json
+  modifieLe DateTime    @default(now()) @updatedAt
+
+  progressions Progression[]
+  scoresDe     ScoreChangement[] @relation("premier")
+  scoresVers   ScoreChangement[] @relation("second")
+
+  @@unique([type, ordre])
+}
+
+// ───────────── Progression de l'élève ─────────────
+
+// Objectif atteint, morceau su. Décocher supprime la ligne.
+model Progression {
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  contenuId     String
+  contenu       Contenu     @relation(fields: [contenuId], references: [id], onDelete: Restrict)
+  atteintLe     DateTime    @default(now())
+
+  @@id([utilisateurId, contenuId])
+  @@index([contenuId])
+}
+
+// Changements d'accord réussis en une minute. Toutes les tentatives sont gardées ; le record est le maximum.
+model ScoreChangement {
+  id            String      @id @default(cuid())
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  // Les deux accords sont rangés par identifiant : Em-Am et Am-Em comptent ensemble.
+  accordAId     String
+  accordA       Contenu     @relation("premier", fields: [accordAId], references: [id], onDelete: Restrict)
+  accordBId     String
+  accordB       Contenu     @relation("second", fields: [accordBId], references: [id], onDelete: Restrict)
+  score         Int
+  joueLe        DateTime    @default(now())
+
+  @@index([utilisateurId, accordAId, accordBId])
+}
+
+// Temps joué, une ligne par jour (date locale de l'élève).
+model JourPratique {
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  jour          DateTime    @db.Date
+  secondes      Int         @default(0)
+
+  @@id([utilisateurId, jour])
+}

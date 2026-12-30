@@ -1,0 +1,31 @@
+# Dépendances
+node_modules/
+
+# Build Next.js
+.next/
+.next-build/
+.next-securite/
+serveur-securite.log
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+
+# Journaux et système
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Outils
+.vercel
+.netlify
+.claude/
+
+# Base de données locale de développement
+.pgdata/
+
+/test-results/

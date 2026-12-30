@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import Entete from "@/components/Entete";
+import { Connexion } from "@/components/Formulaires";
+import { suiteSure } from "@/lib/acces";
+import { compteCourant } from "@/lib/serveur/auth";
+
+export const metadata: Metadata = { title: "Se connecter" };
+
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const p = await searchParams;
+  const suite = suiteSure(p.suite);
+  if (await compteCourant()) redirect(suite);
+  return (
+    <>
+      <Entete />
+      <main className="band">
+        <div className="etroit">
+          <Connexion suite={suite} inactivite={p.raison === "inactivite"} />
+        </div>
+      </main>
+    </>
+  );
+}
