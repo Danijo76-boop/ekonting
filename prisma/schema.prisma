@@ -248,27 +248,29 @@ model JourPratique {
 
 // Partition déchiffrée ou écrite par un élève. Privée : aucun autre compte ne peut la lire.
 model PartitionPerso {
-  id            String      @id @default(cuid())
-  utilisateurId String
-  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
-  titre         String
-  auteur        String?
-  compositeur   String?
-  arrangeur     String?
+  id              String      @id @default(cuid())
+  utilisateurId   String
+  utilisateur     Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  titre           String
+  auteur          String?
+  compositeur     String?
+  arrangeur       String?
   // Personne qui a écrit ou déchiffré la partition.
-  signature     String?
+  signature       String?
+  // La même, tracée au doigt : voir public/js/signature.js.
+  signatureTracee String?
   // Cadre, papier, images et motifs : voir lib/serveur/decor.ts.
-  decor         Json?
-  tonalite      String
-  mesure        String
+  decor           Json?
+  tonalite        String
+  mesure          String
   // Entre 30 et 240 (vérifié par la base).
-  tempo         Int
+  tempo           Int
   // Notes au format de public/js/musique.js.
-  partition     String
+  partition       String
   // Toutes les voix d'un chœur, la première comprise : [{ nom, octave, partition }].
-  voix          Json?
-  creeLe        DateTime    @default(now())
-  modifieLe     DateTime    @updatedAt
+  voix            Json?
+  creeLe          DateTime    @default(now())
+  modifieLe       DateTime    @updatedAt
 
   @@index([utilisateurId, modifieLe])
 }

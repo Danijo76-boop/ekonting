@@ -7,7 +7,7 @@ import { MAX_PARTITIONS } from "@/lib/serveur/partitions";
 import { baseDisponible, eleveConnecte, MOT_DE_PASSE, nettoyer } from "../outils/base";
 import { Navigateur } from "../outils/navigateur";
 
-const P = { titre: "Essai", auteur: "Moi", compositeur: "Elle", arrangeur: null, signature: "Lui", tonalite: "F", mesure: "2/4", tempo: 80, partition: "[F]F4q G4q | A4h" };
+const P = { titre: "Essai", auteur: "Moi", compositeur: "Elle", arrangeur: null, signature: "Lui", signatureTracee: "M10 20L30 40L50 20M60 60", tonalite: "F", mesure: "2/4", tempo: 80, partition: "[F]F4q G4q | A4h" };
 
 describe.skipIf(!baseDisponible)("partitions personnelles", () => {
   afterAll(nettoyer);
@@ -38,7 +38,7 @@ describe.skipIf(!baseDisponible)("partitions personnelles", () => {
 
   it("refuse une partition illisible", async () => {
     const { nav } = await eleveConnecte();
-    for (const faux of [{ titre: "" }, { titre: "x".repeat(101) }, { signature: "x".repeat(101) }, { compositeur: 3 }, { tonalite: "H" }, { mesure: "5/4" }, { tempo: 10 }, { tempo: "80" }, { partition: "<b>" }, { partition: "" }, { partition: "C4q ".repeat(1600) }])
+    for (const faux of [{ titre: "" }, { titre: "x".repeat(101) }, { signature: "x".repeat(101) }, { compositeur: 3 }, { signatureTracee: "M700 1" }, { signatureTracee: "M1 1<b>" }, { signatureTracee: 3 }, { signatureTracee: "M1 1" + "L1 1".repeat(3000) }, { tonalite: "H" }, { mesure: "5/4" }, { tempo: 10 }, { tempo: "80" }, { partition: "<b>" }, { partition: "" }, { partition: "C4q ".repeat(1600) }])
       expect([faux, (await nav.appeler(POST, { ...P, ...faux })).status]).toEqual([faux, 400]);
   });
 

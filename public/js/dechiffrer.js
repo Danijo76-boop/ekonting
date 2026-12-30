@@ -2,6 +2,7 @@
 // Les fichiers sont lus dans le navigateur : ils ne partent jamais vers le serveur.
 import { preparerChant } from "./chant.js";
 import { estVide, monterDecor } from "./decor.js";
+import { image, monterSignature } from "./signature.js";
 import { accordUkulele, INSTRUMENTS, monture, preparerSons, sonner } from "./instruments.js";
 import {
   accordsDe,
@@ -219,7 +220,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     } else r = depuisMusicXML(source.doc, rang);
     // Relire la même partition garde ce que l'élève a déjà écrit dans la fiche.
     const relue = P?.source === source,
-      connus = relue ? { ...fiche(), id: P.id, decor: decor.valeur(), decorPret: P.decorPret, decorChange } : { titre: r.titre || source.titre, ...(source.genre === "xml" ? creditsXML(source.doc) : {}), signature: derniereSignature() };
+      connus = relue ? { ...fiche(), id: P.id, decor: decor.valeur(), decorPret: P.decorPret, decorChange } : { titre: r.titre || source.titre, ...(source.genre === "xml" ? creditsXML(source.doc) : {}), ...derniereSignature() };
     ouvrir({ ...connus, tonalite: tonalite ?? r.tonalite, mesure: r.mesure, tempo: r.tempo ? Math.min(240, Math.max(30, Math.round(r.tempo))) : 80, voix: r.voix ?? [{ nom: "", octave: r.octave ?? 0, bars: r.bars }], source });
     if (!relue) volet("dFiche", true);
     modifie = true;
@@ -340,14 +341,29 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
 
   /* ---- fiche : titre, crédits et signature, affichés en tête de la partition ---- */
   const FICHE = [["titre", "dTitre"], ["compositeur", "dCompositeur"], ["auteur", "dAuteur"], ["arrangeur", "dArrangeur"], ["signature", "dSignature"]]; // prettier-ignore
-  const fiche = () => Object.fromEntries(FICHE.map(([k, i]) => [k, $(i).value.trim()]));
-  const derniereSignature = () => miennes.find((p) => p.signature)?.signature ?? "";
+  const fiche = () => ({ ...Object.fromEntries(FICHE.map(([k, i]) => [k, $(i).value.trim()])), signatureTracee: main.valeur() });
+  const main = monterSignature({
+    cadre: $("dSigner"),
+    annuler: $("dSignerAnnuler"),
+    effacer: $("dSignerEffacer"),
+    changer() {
+      modifie = true;
+      entete();
+    },
+  });
+  /* Une nouvelle partition reprend la dernière signature, écrite et tracée. */
+  const derniereSignature = () => {
+    const p = miennes.find((p) => p.signature || p.signatureTracee);
+    return { signature: p?.signature ?? "", signatureTracee: p?.signatureTracee ?? "" };
+  };
   const fermer = () => ["dReglages", "dOutils", "dFiche", "dDeco"].forEach((i) => volet(i, false));
   function entete() {
     const f = fiche();
     $("eTitre").textContent = f.titre || "Sans titre";
     $("eCredits").textContent = [f.compositeur && `Musique : ${f.compositeur}`, f.auteur && `Paroles : ${f.auteur}`, f.arrangeur && `Arrangement : ${f.arrangeur}`].filter(Boolean).join("\n");
-    $("eSignature").textContent = f.signature;
+    // La signature à la main, avec le nom écrit dessous.
+    $("eSignature").classList.toggle("tracee", !!f.signatureTracee);
+    $("eSignature").replaceChildren(...(f.signatureTracee ? [image(f.signatureTracee)] : []), f.signature);
   }
 
   /* ---- décoration ---- */
@@ -380,6 +396,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     modifie = false;
     $("dAtelier").hidden = false;
     for (const [k, i] of FICHE) $(i).value = p[k] || "";
+    main.ouvrir(p.signatureTracee);
     entete();
     fermer();
     p.decorPret ??= !p.id;
@@ -795,7 +812,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     if (modifie && !confirm("La partition ouverte n’est pas enregistrée. L’abandonner ?")) return;
     travail++;
     source = null;
-    ouvrir({ titre: "", signature: derniereSignature(), tonalite: "C", mesure: "4/4", tempo: 80, voix: [{ nom: "", octave: 0, bars: lire(VIDE) }] });
+    ouvrir({ titre: "", ...derniereSignature(), tonalite: "C", mesure: "4/4", tempo: 80, voix: [{ nom: "", octave: 0, bars: lire(VIDE) }] });
     dire("");
     volet("dFiche", true);
     $("dAtelier").scrollIntoView();

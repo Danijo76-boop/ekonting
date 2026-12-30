@@ -1499,6 +1499,53 @@ svg [role="button"]:focus:not(:focus-visible) {
   font: 600 30px/1.1 Caveat, cursive;
   text-align: right;
 }
+#eSignature.tracee {
+  font-weight: 500;
+  font-size: 15px;
+  font-family: inherit;
+}
+#eSignature svg {
+  display: block;
+  max-width: 100%;
+  margin-left: auto;
+}
+#eSignature path,
+#dSigner path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.signer {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+}
+.signer p {
+  margin: 0;
+  font-weight: 600;
+}
+#dSigner {
+  display: block;
+  width: 100%;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: #1c2f6b;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#dSigner line {
+  stroke: #21120e55;
+  stroke-width: 2;
+  stroke-dasharray: 6 8;
+}
+#eSignature path {
+  stroke: #1c2f6b;
+}
 .reglages {
   align-items: end;
 }
