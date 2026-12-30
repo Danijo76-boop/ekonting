@@ -241,6 +241,8 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       liste = JSON.parse(t);
     } catch {}
     if (liste?.ekonting !== 1 || !Array.isArray(liste.partitions)) throw new Error("Ce fichier n’est pas un recueil Ekonting.");
+    // La liste du compte doit être à jour, sinon un import fait dès l'ouverture de la page crée des doublons.
+    await charger();
     let n = 0;
     for (const p of liste.partitions) {
       const partition = p.voix?.[0]?.partition ?? p.partition,
