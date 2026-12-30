@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@fontsource/caveat/latin-600.css";
 import "@fontsource/figtree/latin-400.css";
 import "@fontsource/figtree/latin-600.css";
 import "@fontsource/gabarito/latin-600.css";

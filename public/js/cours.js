@@ -1207,6 +1207,21 @@ let song = get("song", ""),
   bars = [],
   els = [],
   job = 0;
+/* ---- volets : réglages, correction et fiche restent fermés tant qu'on n'en a pas besoin ---- */
+const boutonDe = (id) => document.querySelector(`.volet[aria-controls="${id}"]`);
+const ouvert = (id) => !$(id).hidden;
+function volet(id, oui) {
+  $(id).hidden = !oui;
+  boutonDe(id).setAttribute("aria-expanded", oui);
+}
+document.addEventListener("click", (e) => {
+  const id = e.target.closest(".volet")?.getAttribute("aria-controls");
+  if (!id) return;
+  const oui = !ouvert(id);
+  // Un seul volet à la fois, pour garder la partition sous les yeux.
+  for (const b of e.target.closest("section").querySelectorAll(".volet")) volet(b.getAttribute("aria-controls"), false);
+  volet(id, oui);
+});
 /* ---- instrument : un seul réglage pour les deux écrans de partitions ---- */
 let instrument = INSTRUMENTS[get("instrument")] ? get("instrument") : "guitare",
   mont = null;
@@ -1340,8 +1355,10 @@ on("sPlay", async () => {
   try {
     if (!(await sonsPrets($("sPlay"), m.id, b.flat().filter((n) => n.m != null).map(m.joue))) || song !== $("sPlay").dataset.morceau || m.id !== instrument || $("v-partitions").hidden) return; // prettier-ignore
   } catch {
+    volet("sReglages", true);
     return void ($("sInstTexte").textContent = "Le son de cet instrument n’a pas pu se charger. Vérifiez la connexion, puis réessayez.");
   }
+  volet("sReglages", false);
   jouerMorceau(b, s.tempo * $("sSpeed").value, {
     hauteur: m.joue,
     inst: m.id === "guitare" ? undefined : m.id,
@@ -1505,7 +1522,7 @@ function scores() {
 }
 
 /* ---------- déchiffrer ses partitions ---------- */
-const dechiffrer = monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture: () => !!seq, envoyer, note, audio, contexte, instrument: () => instrument, sonsPrets });
+const dechiffrer = monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture: () => !!seq, envoyer, note, audio, contexte, instrument: () => instrument, sonsPrets, volet, ouvert });
 
 /* ---------- guide ---------- */
 document.querySelectorAll("[data-tab]").forEach((e) => (e.innerHTML = tabHtml(e.dataset.tab)));

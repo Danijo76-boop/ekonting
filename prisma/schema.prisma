@@ -253,6 +253,10 @@ model PartitionPerso {
   utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
   titre         String
   auteur        String?
+  compositeur   String?
+  arrangeur     String?
+  // Personne qui a écrit ou déchiffré la partition.
+  signature     String?
   tonalite      String
   mesure        String
   // Entre 30 et 240 (vérifié par la base).

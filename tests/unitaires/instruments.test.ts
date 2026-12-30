@@ -1,8 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error module de navigateur, sans types
 import { accordUkulele, INSTRUMENTS, monture, placer, trousDe } from "../../public/js/instruments.js";
-// @ts-expect-error module de navigateur, sans types
 import { lire } from "../../public/js/musique.js";
 
 describe("instruments", () => {
@@ -56,7 +54,7 @@ describe("instruments", () => {
   });
   it("trouve les accords connus du ukulélé", () => {
     const attendu = { C: "0003", F: "2010", Am: "2000", G: "0232", E7: "1202", Dm: "2210", Bb: "3211" };
-    for (const [nom, cases] of Object.entries(attendu)) expect(accordUkulele(nom).cases.join("")).toBe(cases);
+    for (const [nom, cases] of Object.entries(attendu)) expect(accordUkulele(nom)!.cases.join("")).toBe(cases);
     expect(accordUkulele("?")).toBeNull();
   });
   it("a tous les fichiers de sons annoncés", () => {

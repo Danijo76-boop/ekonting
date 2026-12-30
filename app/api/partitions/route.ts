@@ -14,7 +14,7 @@ export const GET = avecJournal("GET /api/partitions", async () => {
   return NextResponse.json({ partitions: await partitionsDe(moi.id) }, { headers: { "Cache-Control": "private, no-store" } });
 });
 
-// POST /api/partitions  { id?, titre, auteur?, tonalite, mesure, tempo, partition | voix: [{ nom, octave, partition }] } : crée, ou remplace si « id » est donné.
+// POST /api/partitions  { id?, titre, auteur?, compositeur?, arrangeur?, signature?, tonalite, mesure, tempo, partition | voix: [{ nom, octave, partition }] } : crée, ou remplace si « id » est donné.
 export const POST = ecriture("POST /api/partitions", async (moi, c) => {
   const donnees = verifier(c);
   if (!donnees) return refus("Partition incomplète ou illisible.");

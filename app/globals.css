@@ -1465,3 +1465,71 @@ svg [role="button"]:focus:not(:focus-visible) {
 #sInstTexte:empty {
   display: none;
 }
+
+/* volets fermés par défaut et en-tête de partition */
+.volet::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.6em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.2em) rotate(45deg);
+}
+.volet[aria-expanded="true"]::after {
+  transform: translateY(0.1em) rotate(225deg);
+}
+.panneau {
+  display: grid;
+  gap: 14px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.panneau p {
+  margin: 0;
+}
+.field .panneau {
+  border-color: rgb(255 255 255 / 0.35);
+}
+.panneau[hidden],
+#dOutils[hidden] {
+  display: none;
+}
+.entete {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 20px;
+  align-items: end;
+}
+.entete h2 {
+  grid-column: 1 / -1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.entete p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#eCredits {
+  white-space: pre-line;
+}
+#eSignature {
+  grid-column: 2;
+  font: 600 30px/1.1 Caveat, cursive;
+  text-align: right;
+}
+.reglages {
+  align-items: end;
+}
+@media (max-width: 640px) {
+  .entete {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  #eSignature {
+    grid-column: 1;
+  }
+}

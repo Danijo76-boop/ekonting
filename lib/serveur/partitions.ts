@@ -35,20 +35,21 @@ function lireVoix(v: unknown) {
 // Vérifie ce qu'envoie le navigateur avec la même règle de lecture que l'écran. Rend null si quelque chose ne va pas.
 export function verifier(c: Record<string, unknown>) {
   const titre = texte(c.titre, 100),
-    auteur = c.auteur == null ? "" : texte(c.auteur, 100);
-  if (!titre || auteur === null) return null;
+    [auteur, compositeur, arrangeur, signature] = [c.auteur, c.compositeur, c.arrangeur, c.signature].map((x) => (x == null ? "" : texte(x, 100)));
+  if (!titre || auteur === null || compositeur === null || arrangeur === null || signature === null) return null;
   if (!TONALITES.includes(c.tonalite as string) || !MESURES.includes(c.mesure as string)) return null;
   if (typeof c.tempo !== "number" || !Number.isInteger(c.tempo) || c.tempo < 30 || c.tempo > 240) return null;
   const voix = c.voix == null ? null : lireVoix(c.voix);
   if (c.voix != null && !voix) return null;
   const partition = voix ? voix[0].partition : notes(c.partition);
   if (!partition) return null;
-  return { titre, auteur: auteur || null, tonalite: c.tonalite as string, mesure: c.mesure as string, tempo: c.tempo, partition, voix: voix ?? Prisma.DbNull };
+  const credits = { auteur: auteur || null, compositeur: compositeur || null, arrangeur: arrangeur || null, signature: signature || null };
+  return { titre, ...credits, tonalite: c.tonalite as string, mesure: c.mesure as string, tempo: c.tempo, partition, voix: voix ?? Prisma.DbNull };
 }
 
 export const partitionsDe = (utilisateurId: string) =>
   db.partitionPerso.findMany({
     where: { utilisateurId },
     orderBy: { modifieLe: "desc" },
-    select: { id: true, titre: true, auteur: true, tonalite: true, mesure: true, tempo: true, partition: true, voix: true },
+    select: { id: true, titre: true, auteur: true, compositeur: true, arrangeur: true, signature: true, tonalite: true, mesure: true, tempo: true, partition: true, voix: true },
   });

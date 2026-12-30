@@ -39,6 +39,17 @@ const joliNote = (pc, armure) => {
   return FR[n[0]] + joli(n.slice(1));
 };
 const joli = (c) => c.replace(/b/g, "♭").replace("#", "♯");
+/* Compositeur, auteur des paroles et arrangeur écrits dans un fichier MusicXML. */
+const creditsXML = (doc) => {
+  const lire = (...types) =>
+    [...doc.querySelectorAll("identification > creator")]
+      .filter((e) => types.includes(e.getAttribute("type")))
+      .map((e) => e.textContent.trim().replace(/\s+/g, " "))
+      .filter(Boolean)
+      .join(", ")
+      .slice(0, 100);
+  return { compositeur: lire("composer"), auteur: lire("lyricist", "poet"), arrangeur: lire("arranger") };
+};
 const nomTonalite = (t) => `${FR[t[0]]}${t.includes("b") ? " bémol" : t.includes("#") ? " dièse" : ""} ${t.endsWith("m") ? "mineur" : "majeur"}`;
 const LARGEUR = 2400,
   PAGES_MAX = 6;
@@ -69,9 +80,9 @@ export function diagramme(nom, p = position(nom)) {
   return s + "</svg>";
 }
 
-export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, note, audio, instrument, sonsPrets }) {
+export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, note, audio, instrument, sonsPrets, volet, ouvert }) {
   let mont = monture("guitare", []); // l'instrument choisi, adapté à la voix affichée
-  let P = null, // partition ouverte : { id, titre, auteur, tonalite, mesure, tempo, voix: [{ nom, octave, bars }] }
+  let P = null, // partition ouverte : { id, titre, auteur, tonalite, mesure, tempo, voix: [{ nom, octave, bars }] }, plus les champs de FICHE
     v = 0, // voix affichée
     bars = [], // ses mesures, les mêmes que P.voix[v].bars
     choix = 0,
@@ -205,8 +216,11 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       if (!mesures.length) throw new Error("Aucune note trouvée dans cette portée. Choisissez-en une autre.");
       r = depuisLecture(mesures);
     } else r = depuisMusicXML(source.doc, rang);
-    const { titre, auteur, id } = P?.source === source ? P : { titre: r.titre || source.titre };
-    ouvrir({ id, titre, auteur, tonalite: tonalite ?? r.tonalite, mesure: r.mesure, tempo: r.tempo ? Math.min(240, Math.max(30, Math.round(r.tempo))) : 80, voix: r.voix ?? [{ nom: "", octave: r.octave ?? 0, bars: r.bars }], source });
+    // Relire la même partition garde ce que l'élève a déjà écrit dans la fiche.
+    const relue = P?.source === source,
+      connus = relue ? { ...fiche(), id: P.id } : { titre: r.titre || source.titre, ...(source.genre === "xml" ? creditsXML(source.doc) : {}), signature: derniereSignature() };
+    ouvrir({ ...connus, tonalite: tonalite ?? r.tonalite, mesure: r.mesure, tempo: r.tempo ? Math.min(240, Math.max(30, Math.round(r.tempo))) : 80, voix: r.voix ?? [{ nom: "", octave: r.octave ?? 0, bars: r.bars }], source });
+    if (!relue) volet("dFiche", true);
     modifie = true;
     const n = P.voix.reduce((s, x) => s + mesuresFausses(x.bars, P.mesure).size, 0),
       noms = P.voix.length > 1 ? ` Voix trouvées : ${P.voix.map((x) => x.nom).join(", ")}.` : "";
@@ -246,6 +260,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         await lireImages(fichiers, moi);
         if (P && P.source === source && !P.titre) {
           P.titre = $("dTitre").value = nom;
+          entete();
         }
       }
     } catch (e) {
@@ -307,7 +322,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       const b = document.createElement("button"),
         s = document.createElement("small");
       b.textContent = p.titre;
-      s.textContent = [p.auteur, nomTonalite(p.tonalite), p.voix && `${p.voix.length} voix`].filter(Boolean).join(", ");
+      s.textContent = [p.compositeur || p.auteur, nomTonalite(p.tonalite), p.voix && `${p.voix.length} voix`].filter(Boolean).join(", ");
       b.append(s);
       b.setAttribute("aria-pressed", P?.id === p.id);
       b.onclick = () => {
@@ -322,6 +337,18 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     }
   }
 
+  /* ---- fiche : titre, crédits et signature, affichés en tête de la partition ---- */
+  const FICHE = [["titre", "dTitre"], ["compositeur", "dCompositeur"], ["auteur", "dAuteur"], ["arrangeur", "dArrangeur"], ["signature", "dSignature"]]; // prettier-ignore
+  const fiche = () => Object.fromEntries(FICHE.map(([k, i]) => [k, $(i).value.trim()]));
+  const derniereSignature = () => miennes.find((p) => p.signature)?.signature ?? "";
+  const fermer = () => ["dReglages", "dOutils", "dFiche"].forEach((i) => volet(i, false));
+  function entete() {
+    const f = fiche();
+    $("eTitre").textContent = f.titre || "Sans titre";
+    $("eCredits").textContent = [f.compositeur && `Musique : ${f.compositeur}`, f.auteur && `Paroles : ${f.auteur}`, f.arrangeur && `Arrangement : ${f.arrangeur}`].filter(Boolean).join("\n");
+    $("eSignature").textContent = f.signature;
+  }
+
   /* ---- atelier ---- */
   function ouvrir(p) {
     stopSeq();
@@ -333,8 +360,9 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     passe = [];
     modifie = false;
     $("dAtelier").hidden = false;
-    $("dTitre").value = p.titre || "";
-    $("dAuteur").value = p.auteur || "";
+    for (const [k, i] of FICHE) $(i).value = p[k] || "";
+    entete();
+    fermer();
     $("dTon").value = p.tonalite;
     $("dMesure").value = p.mesure;
     $("dTempo").value = p.tempo;
@@ -440,6 +468,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         if (enLecture()) return;
         choix = i;
         repere();
+        if (!ouvert("dOutils")) entendre();
       },
     });
     if (moi !== dessin) return;
@@ -448,7 +477,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     dessinerClavier($("dClavier"), mont, bars);
     preparerSons(mont.id, plat().filter((n) => n.m != null).map(mont.joue)).catch(() => {}); // prêts si l'on touche une note
     $("dFaux").textContent = faux.size
-      ? `En jaune : ${faux.size > 1 ? `${faux.size} mesures dont la durée ne tombe pas juste` : "une mesure dont la durée ne tombe pas juste"}. Touchez une note pour la corriger, ou changez la mesure.`
+      ? `En jaune : ${faux.size > 1 ? `${faux.size} mesures dont la durée ne tombe pas juste` : "une mesure dont la durée ne tombe pas juste"}. Touchez « Corriger », puis la note à changer, ou changez la mesure.`
       : "";
     repere();
     const accords = accordsDe(bars),
@@ -682,6 +711,9 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       }
       if (piece !== bars || inst !== instrument() || $("v-dechiffrer").hidden) return;
     }
+    // Pendant la lecture, rien que la partition.
+    const corrigeait = ouvert("dOutils");
+    fermer();
     jouerMorceau(bars, (+$("dTempo").value || 80) * $("dVitesse").value, {
       inst,
       sons: $("dAvec").checked ? sonsDe : null,
@@ -694,7 +726,11 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         els[i]?.forEach((e) => e.classList.add("now"));
         els[i]?.[0]?.scrollIntoView({ block: "nearest", inline: "nearest" });
       },
-      fin: () => ($("dJouer").textContent = "Écouter"),
+      fin: () => {
+        $("dJouer").textContent = "Écouter";
+        // La correction en cours reprend là où elle était, sauf si un autre volet a été ouvert entre-temps.
+        if (corrigeait && !["dReglages", "dFiche"].some(ouvert)) volet("dOutils", true);
+      },
       boucle: () => $("dBoucle").checked,
     });
     $("dJouer").textContent = "Arrêter";
@@ -738,21 +774,30 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     if (modifie && !confirm("La partition ouverte n’est pas enregistrée. L’abandonner ?")) return;
     travail++;
     source = null;
-    ouvrir({ titre: "", tonalite: "C", mesure: "4/4", tempo: 80, voix: [{ nom: "", octave: 0, bars: lire(VIDE) }] });
-    dire("Touchez une note, puis changez-la avec les boutons sous la portée.");
+    ouvrir({ titre: "", signature: derniereSignature(), tonalite: "C", mesure: "4/4", tempo: 80, voix: [{ nom: "", octave: 0, bars: lire(VIDE) }] });
+    dire("");
+    volet("dFiche", true);
     $("dAtelier").scrollIntoView();
+    $("dTitre").focus({ preventScroll: true });
   };
-  for (const i of ["dTitre", "dAuteur", "dTempo"]) $(i).oninput = () => (modifie = true);
+  for (const i of [...FICHE.map((x) => x[1]), "dTempo"])
+    $(i).oninput = () => {
+      modifie = true;
+      entete();
+      if ($("dTitre").value.trim() && $("dMsg").classList.contains("erreur")) dire("");
+    };
   $("dSauver").onclick = async () => {
-    const titre = $("dTitre").value.trim();
-    if (!titre) {
+    const infos = fiche();
+    if (!infos.titre) {
       dire("Donnez un titre à la partition avant de l’enregistrer.", true);
+      fermer();
+      volet("dFiche", true);
       $("dTitre").focus();
       return;
     }
     const tempo = Math.min(240, Math.max(30, Math.round(+$("dTempo").value || 80)));
     $("dTempo").value = tempo;
-    const c = { titre, auteur: $("dAuteur").value.trim(), tonalite: P.tonalite, mesure: P.mesure, tempo, ...(P.voix.length > 1 ? { voix: P.voix.map((x) => ({ nom: x.nom, octave: x.octave, partition: ecrire(x.bars) })) } : { partition: ecrire(bars) }) };
+    const c = { ...infos, tonalite: P.tonalite, mesure: P.mesure, tempo, ...(P.voix.length > 1 ? { voix: P.voix.map((x) => ({ nom: x.nom, octave: x.octave, partition: ecrire(x.bars) })) } : { partition: ecrire(bars) }) };
     $("dSauver").disabled = true;
     const ouverte = P,
       r = await envoyer("POST", P.id ? { ...c, id: P.id } : c);
@@ -766,7 +811,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     dire("Partition enregistrée sur votre compte.");
   };
   $("dSuppr").onclick = async () => {
-    if (!confirm(`Supprimer « ${P.titre || $("dTitre").value} » de votre compte ?`)) return;
+    if (!confirm(`Supprimer « ${$("dTitre").value || P.titre} » de votre compte ?`)) return;
     const r = await envoyer("DELETE", { id: P.id });
     if (!r.ok) return dire("Pas supprimé. " + r.erreur, true);
     miennes = miennes.filter((p) => p.id !== P.id);
