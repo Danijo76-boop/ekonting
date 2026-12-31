@@ -3,6 +3,7 @@ import { chanter } from "./chant.js";
 import { monterDechiffrer } from "./dechiffrer.js";
 import { INSTRUMENTS, monture, preparerSons, sonner, trousDe } from "./instruments.js";
 import { imprimer } from "./impression.js";
+import { nbCouplets } from "./paroles.js";
 import { monterInstruments } from "./jouer.js";
 import { accordsDe, duree, lire, nomNote, sonsDe } from "./musique.js";
 import { audio, contexte, hz, note } from "./son.js";
@@ -1031,7 +1032,7 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
   box = $(box);
   if (box.clientWidth < 216) return [];
   // Une mesure trop chargée pour l'écran garde des notes lisibles : la partition défile alors sur le côté.
-  const w = Math.max(box.clientWidth - 16, 90 + Math.max(0, ...bars.map((b) => 28 + b.length * (names ? 27 : 23))));
+  const w = Math.max(box.clientWidth - 16, 90 + Math.max(0, ...bars.map((b) => 28 + b.reduce((s, n) => s + Math.max(names ? 27 : 23, ...(n.p ?? []).map((t) => t.length * 7.6 + 6)), 0))));
   let V;
   try {
     V = await vex();
@@ -1044,7 +1045,12 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
     x = R.getContext(),
     head = 90,
     haut = chanteurs ? 28 : 0,
-    need = (b) => Math.max(chanteurs ? 24 + chanteurs.noms.length * 23 : 0, 28 + b.length * (names ? 37 : 33));
+    couplets = nbCouplets(bars),
+    police = document.createElement("canvas").getContext("2d");
+  police.font = "500 14px Figtree, sans-serif";
+  const largeurs = new Map(bars.flat().map((n) => [n, Math.max(0, ...(n.p ?? []).map((t) => police.measureText(t).width + 13))])),
+    place = (n) => Math.max(names ? 37 : 33, largeurs.get(n)),
+    need = (b) => Math.max(chanteurs ? 24 + chanteurs.noms.length * 23 : 0, 28 + b.reduce((s, n) => s + place(n), 0));
   const lines = [];
   let L = null,
     u = 0;
@@ -1062,14 +1068,16 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
     tablature = guitare || !!inst.cordes,
     lignes = guitare ? 6 : (inst.cordes?.length ?? 6),
     dessous = tablature ? (lignes - 6) * 13 : inst.trous ? 0 : -72,
-    lh = (names ? 262 : 246) + haut + dessous;
+    lh = (names ? 262 : 246) + haut + dessous + couplets * 21;
   R.resize(w, lines.length * lh);
   let id = 0,
     prev = null;
   const els = [];
   const libre = time === "libre",
     [bt, un] = libre ? [4, 4] : time.split("/").map(Number),
-    sousTitres = [];
+    sousTitres = [],
+    paroles = [],
+    largeur = (t) => police.measureText(t).width;
   lines.forEach((ln, li) => {
     const sum = ln.reduce((q, b) => q + need(b), 0),
       fill = Math.min(li === lines.length - 1 && lines.length > 1 ? 1.25 : 9, (w - head - 2) / sum);
@@ -1078,7 +1086,7 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
       const bw = need(b) * fill + (bi ? 0 : head),
         y = li * lh + 18 + haut,
         st = new V.Stave(px, y, bw, { space_above_staff_ln: 4 }),
-        tb = new V.TabStave(px, y + (names ? 128 : 112), bw, { space_above_staff_ln: 2, num_lines: lignes });
+        tb = new V.TabStave(px, y + (names ? 128 : 112) + couplets * 21, bw, { space_above_staff_ln: 2, num_lines: lignes });
       px += bw;
       if (!bi) {
         st.addClef("treble", "default", inst.clef).addKeySignature(key);
@@ -1099,11 +1107,20 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
       const A = [],
         B = [];
       b.forEach((n, k) => {
+        const l = largeurs.get(n);
         const D = ({ e: "8", s: "16" }[n.d] ?? n.d) + (n.dot ? "d" : ""),
           was = k ? b[k - 1].tie : prev?.tie;
         const a = new V.StaveNote({ keys: [n.key || "b/4"], duration: D + (n.key ? "" : "r"), auto_stem: true });
         if (n.dot) V.Dot.buildAndAttach([a], { all: true });
         if (n.c) a.addModifier(new V.ChordSymbol().setFontSize(15).addText(n.c.replace(/b/g, "♭").replace("#", "♯")).setHorizontal("left"));
+        if (l > 26) {
+          // Réserve la place de la syllabe sans la dessiner : les notes s'écartent d'autant.
+          const vide = new V.Annotation("").setVerticalJustification(V.Annotation.VerticalJustify.BOTTOM);
+          vide.setWidth(l);
+          vide.getWidth = () => l;
+          vide.draw = () => vide.setRendered();
+          a.addModifier(vide);
+        }
         const ou = !n.key || was ? null : guitare ? { str: 6 - n.s, fret: n.f } : ((q) => (q ? { str: q.corde + 1, fret: q.texte } : { str: 1, fret: "–" }))(tablature && inst.marque(n));
         const t = ou ? new V.TabNote({ positions: [ou], duration: D }) : new V.GhostNote({ duration: D });
         if (n.dot && t.addModifier && !(n.key && !was)) V.Dot.buildAndAttach([t]);
@@ -1157,7 +1174,7 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
         }
         const g = [n.el.getSVGElement(), n.key && tablature && n.tb.getSVGElement?.()].filter(Boolean);
         if (inst.trous && n.key && !p?.tie) {
-          const t = trous(trousDe(inst.joue(n)), n.el.getAbsoluteX() + 6, y + (names ? 150 : 134));
+          const t = trous(trousDe(inst.joue(n)), n.el.getAbsoluteX() + 6, y + (names ? 150 : 134) + couplets * 21);
           box.querySelector("svg").append(t);
           g.push(t);
         }
@@ -1172,6 +1189,15 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
           box.querySelector("svg").append(t);
           g.push(t);
         }
+        (n.key ? (n.p ?? []) : []).forEach((s, c) => {
+          if (!s) return;
+          const suite = s.endsWith("-"),
+            t = svgEl("text", { x: n.el.getAbsoluteX() + 6, y: y + (names ? 158 : 139) + c * 21, "text-anchor": "middle", class: "parole" }, suite ? s.slice(0, -1) : s);
+          box.querySelector("svg").append(t);
+          g.push(t);
+          const l = largeur(suite ? s.slice(0, -1) : s) / 2;
+          paroles.push({ c, li, y: y + (names ? 158 : 139) + c * 21, a: n.el.getAbsoluteX() + 6 - l, b: n.el.getAbsoluteX() + 6 + l, suite });
+        });
         if (!n.key && choisir) {
           g[0]?.classList.add("hit");
           g[0]?.addEventListener("click", () => choisir(n.id));
@@ -1194,6 +1220,14 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
   });
   const svg = box.querySelector("svg");
   svg.dataset.ligne = lh;
+  // Le tiret d'un mot qui continue, au milieu entre ses deux syllabes.
+  paroles.forEach((p, i) => {
+    if (!p.suite) return;
+    const q = paroles.slice(i + 1).find((q) => q.c === p.c),
+      x = q && q.li === p.li ? Math.max(p.b + 3, (p.b + q.a) / 2) : p.b + 6;
+    // Deux syllabes serrées se lisent comme un seul mot, sans tiret.
+    if (!q || q.li !== p.li || q.a - p.b > 6) svg.append(svgEl("text", { x, y: p.y, "text-anchor": "middle", class: "parole" }, "-"));
+  });
   for (const [n, y] of sousTitres) {
     const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
     t.setAttribute("x", Math.max(4, n.el.getAbsoluteX() - 6));

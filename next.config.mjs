@@ -7,7 +7,8 @@ const developpement = process.env.NODE_ENV !== "production";
 // en développement, le rechargement à chaud demande en plus « unsafe-eval » et les WebSockets.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${developpement ? " 'unsafe-eval'" : ""}`,
+  // « wasm-unsafe-eval » : la lecture des paroles dans une image (public/js/texte-image.js), seulement du calcul, jamais du script.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${developpement ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self' data:",

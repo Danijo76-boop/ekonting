@@ -2191,3 +2191,30 @@ td summary {
     break-after: avoid;
   }
 }
+
+/* paroles sous les notes */
+.paper svg .parole {
+  font:
+    500 14px Figtree,
+    sans-serif;
+  stroke: none;
+}
+#dParoles .champ {
+  max-width: none;
+}
+#dTexte {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg, #fff);
+  color: inherit;
+  min-height: 130px;
+  resize: vertical;
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.6;
+}
+.outils .syllabe {
+  grid-template-columns: auto 140px;
+}

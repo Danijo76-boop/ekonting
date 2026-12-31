@@ -27,6 +27,7 @@ Sans aucune clé, les codes de connexion s'affichent à l'écran et le paiement 
 | Modèle de données | `prisma/schema.prisma` |
 | Contenu du cours, gratuit ou Premium | `prisma/contenu.mjs`, puis `npm run db:contenu` |
 | Prix, formules, réglages du site, comptes | écran `/administration`, `lib/serveur/reglages.ts`, `lib/serveur/administration.ts` |
+| Paroles sous les notes, lecture des paroles d'un PDF ou d'une photo | `public/js/paroles.js`, `public/js/texte-image.js`, `public/lib/tesseract` |
 | Impression en PDF | `public/js/impression.js` |
 | Qui a droit à quoi | `lib/serveur/cours.ts` |
 | Abonnement et paiement | `lib/serveur/abonnement.ts`, `lib/serveur/wave.ts` |

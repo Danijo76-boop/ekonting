@@ -16,6 +16,7 @@ export const GET = avecJournal("GET /api/partitions", async () => {
 });
 
 // POST /api/partitions  { id?, titre, auteur?, compositeur?, arrangeur?, signature?, signatureTracee?, tonalite, mesure, tempo, partition | voix: [{ nom, octave, partition }] } : crée, ou remplace si « id » est donné.
+// Huit voix avec leurs paroles dépassent la taille ordinaire d'une demande.
 export const POST = ecriture("POST /api/partitions", async (moi, c) => {
   const donnees = verifier(c);
   if (!donnees) return refus("Partition incomplète ou illisible.");
@@ -29,7 +30,7 @@ export const POST = ecriture("POST /api/partitions", async (moi, c) => {
     return refus(`Vous avez déjà ${partitionsMax} partition${partitionsMax > 1 ? "s" : ""}. Supprimez-en une pour en ajouter.`, 409);
   const { id } = await db.partitionPerso.create({ data: { ...donnees, utilisateurId: moi.id }, select: { id: true } });
   return NextResponse.json({ id }, { status: 201 });
-});
+}, 400_000);
 
 // DELETE /api/partitions  { id }
 export const DELETE = ecriture("DELETE /api/partitions", async (moi, c) => {

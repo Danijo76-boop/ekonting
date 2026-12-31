@@ -11,7 +11,7 @@ const texte = (v: unknown, max: number) => (typeof v === "string" && v.trim().le
 
 // Relit des notes et les réécrit au propre. Rend null si une note est illisible.
 function notes(v: unknown) {
-  if (typeof v !== "string" || v.length > 30_000) return null;
+  if (typeof v !== "string" || v.length > 90_000) return null;
   try {
     const bars = lire(v),
       n = bars.flat().length;

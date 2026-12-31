@@ -770,9 +770,21 @@ function arc({ B, N, w, h, d }, p, a, b) {
    armure : dièses (+) ou bémols (-) à la clé, quand l'élève corrige la lecture.
    rang : portée lue dans chaque système. basse : lit la voix du bas quand deux voix partagent la portée.
    choix : à la place, rend { rang, basse, octave } pour chaque système. Les mesures vides sont alors gardées, pour que les voix restent alignées. */
+/* L'espace sous chaque portée, où s'écrivent les paroles. */
+export function zonesParoles(r) {
+  const S = systemes(r),
+    toutes = S.flat();
+  return S.flatMap((s, systeme) =>
+    s.map((p, rang) => {
+      const x = (p.x0 + p.x1) / 2,
+        suivante = toutes[toutes.indexOf(p) + 1];
+      return { systeme, rang, d: r.d, x0: p.x0, x1: p.x1, y0: p.haut(x) + 4 * r.d, y1: suivante ? suivante.haut(x) : Math.min(r.h, p.haut(x) + 24 * r.d) };
+    }),
+  );
+}
 export function melodie(r, { rang = 0, basse: bas = false, armure = null, choix = null } = {}) {
   const mesures = [];
-  for (const s of systemes(r)) {
+  for (const [systeme, s] of systemes(r).entries()) {
     if (armure !== null) s.armure = armure;
     const c = choix ? choix(s) : { rang, basse: bas },
       { basse, octave = 0 } = c,
@@ -872,7 +884,7 @@ export function melodie(r, { rang = 0, basse: bas = false, armure = null, choix 
           voix.push({ t: quand(h.x), m: nommer(q, h, mem).m, d: duree });
         }
       }
-      mesures.push({ notes, fin: notes.at(-1), total: Math.round(t * 1000) / 1000, voix, armure: s.armure, portees: s.length, deux: partagee || !!tenue, autre: autre ? { notes: autre.notes, total: Math.round(autre.t * 1000) / 1000 } : null, d });
+      mesures.push({ systeme, rang: Math.min(c.rang, s.length - 1), notes, fin: notes.at(-1), total: Math.round(t * 1000) / 1000, voix, armure: s.armure, portees: s.length, deux: partagee || !!tenue, autre: autre ? { notes: autre.notes, total: Math.round(autre.t * 1000) / 1000 } : null, d });
     }
   }
   return mesures;
@@ -948,7 +960,7 @@ const silenceDe = (t, x) => {
 };
 /* Lit toutes les voix ensemble. Les notes chantées en même temps sont l'une sous l'autre : une voix bien lue corrige les durées des autres. */
 export function lireVoix(pages, { armure = null } = {}) {
-  const V = voixPresentes(pages).map((v) => ({ nom: v.nom, mesures: pages.flatMap((r) => melodie(r, { choix: v.choix, armure })) }));
+  const V = voixPresentes(pages).map((v) => ({ nom: v.nom, mesures: pages.flatMap((r, page) => melodie(r, { choix: v.choix, armure }).map((m) => ({ ...m, page }))) }));
   if (!V.length) return [];
   const T = dureeCourante(V.flatMap((v) => v.mesures));
   for (const v of V) retoucher(v.mesures, T);
@@ -988,7 +1000,7 @@ export function lireVoix(pages, { armure = null } = {}) {
   const trace = (v) => v.mesures.map((m) => m.notes.map((q) => `${q.m ?? "R"}${q.d}${q.point}`).join()).join("|");
   if (V.length === 4)
     for (const [i, nom] of [[2, "Hommes"], [0, "Femmes"]]) if (trace(V[i]) === trace(V[i + 1])) V.splice(i, 2, { ...V[i], nom }); // prettier-ignore
-  return V.map((v) => ({ nom: v.nom, mesures: v.mesures.map(({ notes, voix, armure }) => ({ notes, voix, armure })) }));
+  return V.map((v) => ({ nom: v.nom, mesures: v.mesures.map(({ notes, voix, armure, page, systeme, rang }) => ({ notes, voix, armure, page, systeme, rang })) }));
 }
 /* Replace dans le temps les notes d'une voix d'après une voix bien lue. Rend les notes et le nombre de durées changées. */
 function recaler(lues, ref, but, d) {

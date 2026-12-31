@@ -3,6 +3,8 @@
 import { preparerChant } from "./chant.js";
 import { estVide, monterDecor } from "./decor.js";
 import { imprimer } from "./impression.js";
+import { chantables, copierParoles, COUPLETS_MAX, couperTexte, decaler, mettre, nbCouplets, poserLues, poserTexte, texteDe } from "./paroles.js";
+import { fermerLecteur, lireZones, motsDuPdf } from "./texte-image.js";
 import { image, monterSignature } from "./signature.js";
 import { accordUkulele, INSTRUMENTS, monture, preparerSons, sonner } from "./instruments.js";
 import {
@@ -13,6 +15,7 @@ import {
   chantee,
   copierAccords,
   decouper,
+  duree,
   depuisLecture,
   depuisMusicXML,
   depuisVoix,
@@ -162,7 +165,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
           vue = page.getViewport({ scale: Math.min(LARGEUR / brut.width, 4200 / brut.height) });
         const [t, r] = toileDe(vue.width, vue.height, (c) => page.render({ canvasContext: c, viewport: vue }).promise);
         await r;
-        yield { toile: t, i, n, total: doc.numPages };
+        yield { toile: t, i, n, total: doc.numPages, mots: await motsDuPdf(page, vue).catch(() => []) };
       }
       return;
     }
@@ -173,12 +176,14 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
   }
   async function lireImages(fichiers, moi) {
     await demander({ type: "vider" });
-    const vues = [];
-    let portees = 0,
+    const vues = [],
+      zones = [];
+    let sansTexte = false,
+      portees = 0,
       notes = 0,
       limite = 0,
       coupee = false;
-    for await (const { toile, i, n, total } of pagesDe(fichiers)) {
+    for await (const { toile, i, n, total, mots = [] } of pagesDe(fichiers)) {
       if (moi !== travail) return;
       dire(n > 1 ? `Lecture de la page ${i} sur ${n}…` : "Lecture des notes…");
       if (total > n) limite = total;
@@ -188,12 +193,26 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       notes += r.notes;
       coupee ||= r.coupee;
       const [petit] = toileDe(1000, (1000 * toile.height) / toile.width, (c, t) => c.drawImage(toile, 0, 0, t.width, t.height));
-      vues.push(petit);
+      const page = vues.push(petit) - 1;
+      // Les paroles se lisent en même temps que les notes. Si elles échouent, les notes restent.
+      if (r.notes >= 4) {
+        // Un PDF fait par un logiciel contient son texte ; une page numérisée est une simple image.
+        if (mots.filter((m) => /\p{L}/u.test(m.t)).length >= 12) zones.push(...r.zones.map((z) => ({ ...z, page, mots })));
+        else {
+          dire(n > 1 ? `Lecture des paroles, page ${i} sur ${n}…` : "Lecture des paroles…");
+          try {
+            zones.push(...(await lireZones(toile, r.zones)).map((z) => ({ ...z, page })));
+          } catch {
+            sansTexte = true;
+          }
+        }
+      }
       toile.width = 0;
     }
+    fermerLecteur();
     if (moi !== travail) return;
     if (notes < 4) throw new Error("Aucune portée lisible. Reprenez la photo bien à plat, de près, sans ombre, ou choisissez le PDF d’origine.");
-    source = { genre: "image", portees, vues, limite, coupee };
+    source = { genre: "image", portees, vues, limite, coupee, zones, sansTexte };
     $("dVoix").value = "haute";
     await depuisSource(moi);
   }
@@ -207,7 +226,10 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       const { voix } = await demander({ type: "voix", choix: { armure: tonalite && armureDe(tonalite) } });
       if (moi !== travail) return;
       source.voix = voix.length > 1;
-      if (source.voix) r = depuisVoix(voix);
+      if (source.voix) {
+        poserLues(voix, source.zones);
+        r = depuisVoix(voix);
+      }
     } else if (source.genre === "xml" && seule === "") {
       r = voixMusicXML(source.doc);
       source.voix = !!r;
@@ -217,6 +239,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       const { mesures } = await demander({ type: "melodie", choix: { rang, basse: $("dVoix").value === "basse", armure: tonalite && armureDe(tonalite) } });
       if (moi !== travail) return;
       if (!mesures.length) throw new Error("Aucune note trouvée dans cette portée. Choisissez-en une autre.");
+      poserLues([{ mesures }], source.zones);
       r = depuisLecture(mesures);
     } else r = depuisMusicXML(source.doc, rang);
     // Relire la même partition garde ce que l'élève a déjà écrit dans la fiche.
@@ -227,13 +250,15 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     modifie = true;
     const n = P.voix.reduce((s, x) => s + mesuresFausses(x.bars, P.mesure).size, 0),
       noms = P.voix.length > 1 ? ` Voix trouvées : ${P.voix.map((x) => x.nom).join(", ")}.` : "";
+    const chantees = P.voix.some((x) => nbCouplets(x.bars));
     dire(
       (source.coupee ? "Une ligne coupée en bas de l’image n’a pas été lue. " : "") +
         (source.limite ? `Seules les ${PAGES_MAX} premières pages sur ${source.limite} ont été lues. ` : "") +
         (source.genre === "image"
           ? `Lecture terminée : ${nomTonalite(P.tonalite)}, ${cles(armureDe(P.tonalite))}. Si l’original en montre un autre nombre, changez la tonalité : les notes seront relues${n ? `. ${n} mesure${n > 1 ? "s" : ""} à vérifier, en jaune` : ""}.`
           : "Fichier ouvert.") +
-        noms,
+        noms +
+        (chantees ? " Les paroles sont sous les notes : relisez-les, puis corrigez-les dans « Paroles »." : source.sansTexte ? " Les paroles n’ont pas pu être lues. Écrivez-les dans « Paroles »." : ""),
     );
   }
 
@@ -357,7 +382,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     const p = miennes.find((p) => p.signature || p.signatureTracee);
     return { signature: p?.signature ?? "", signatureTracee: p?.signatureTracee ?? "" };
   };
-  const fermer = () => ["dReglages", "dOutils", "dFiche", "dDeco"].forEach((i) => volet(i, false));
+  const fermer = () => ["dReglages", "dParoles", "dOutils", "dFiche", "dDeco"].forEach((i) => volet(i, false));
   function entete() {
     const f = fiche();
     $("eTitre").textContent = f.titre || "Sans titre";
@@ -391,6 +416,8 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     // Relire la même partition garde la voix affichée.
     v = P?.source && P.source === p.source && p.voix[v]?.nom === P.voix[v].nom ? v : 0;
     P = p;
+    frappe = null;
+    $("dCouplet").value = 0;
     bars = P.voix[v].bars;
     premiereNote();
     passe = [];
@@ -424,7 +451,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
   const premiereNote = () => (choix = Math.max(0, plat().findIndex((n) => n.l !== "R")));
   function montrerVoix() {
     const plusieurs = P.voix.length > 1;
-    $("dVoixListe").hidden = $("dToutesBloc").hidden = $("dImprimerTout").hidden = !plusieurs;
+    $("dVoixListe").hidden = $("dToutesBloc").hidden = $("dImprimerTout").hidden = $("dParolesTout").hidden = !plusieurs;
     $("dVoixListe").replaceChildren(
       ...(plusieurs ? P.voix : []).map((x, i) => {
         const b = document.createElement("button"),
@@ -443,6 +470,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         b.onclick = () => {
           stopSeq();
           v = i;
+          frappe = null;
           bars = x.bars;
           premiereNote();
           dessiner();
@@ -487,6 +515,9 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     $("dOutils").querySelectorAll("[data-d]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.d === n.d));
     for (const [k, v] of [["dot", n.dot], ["tri", n.tri], ["tie", n.tie], ["silence", n.l === "R"]]) $("dOutils").querySelector(`[data-a="${k}"]`).setAttribute("aria-pressed", !!v); // prettier-ignore
     if (document.activeElement !== $("dAccord")) $("dAccord").value = n.c || "";
+    if (document.activeElement !== $("dSyllabe") || $("dSyllabe").dataset.note !== String(choix)) $("dSyllabe").value = n.p?.[couplet()] ?? "";
+    $("dSyllabe").dataset.note = choix;
+    $("dSyllabe").disabled = !chantables(bars).includes(n);
   }
   let dessin = 0;
   async function dessiner() {
@@ -517,6 +548,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       ? `En jaune : ${faux.size > 1 ? `${faux.size} mesures dont la durée ne tombe pas juste` : "une mesure dont la durée ne tombe pas juste"}. Touchez « Corriger », puis la note à changer, ou changez la mesure.`
       : "";
     repere();
+    montrerParoles();
     const accords = accordsDe(bars),
       capo = mont.id === "guitare" && capodastre(accords, armureDe(P.tonalite)),
       notesDe = (c) => `<p class="notes">${[...new Set((sonsDe(c) ?? []).map((m) => m % 12))].map((pc) => joliNote(pc, armureDe(P.tonalite))).join(" ")}</p>`,
@@ -531,11 +563,83 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     }
     $("dSansAccord").hidden = accords.length > 0;
   }
+
+  /* ---- paroles ---- */
+  const couplet = () => +$("dCouplet").value;
+  $("dCouplet").innerHTML = Array.from({ length: COUPLETS_MAX }, (_, i) => `<option value="${i}">${i + 1}</option>`).join("");
+  let frappe = null; // une saisie en cours : un seul « Annuler » la défait en entier
+  function compterParoles() {
+    const N = chantables(bars),
+      pris = N.findLastIndex((n) => n.p?.[couplet()]) + 1,
+      reste = frappe?.reste ?? pris - N.length;
+    $("dParolesMsg").textContent = !pris
+      ? `${N.length} notes attendent une syllabe.`
+      : reste > 0
+        ? `${reste} syllabe${reste > 1 ? "s" : ""} de trop pour cette mélodie : elle${reste > 1 ? "s ne sont" : " n’est"} pas affichée${reste > 1 ? "s" : ""}.`
+        : reste < 0
+          ? `Encore ${-reste} note${reste < -1 ? "s" : ""} sans parole à la fin.`
+          : "Chaque note a sa syllabe.";
+  }
+  function montrerParoles() {
+    if (!frappe) $("dTexte").value = texteDe(bars, couplet());
+    compterParoles();
+  }
+  $("dTexte").oninput = () => {
+    const poser = () => void (frappe = { reste: poserTexte(bars, $("dTexte").value, couplet()) });
+    poser.saisie = true;
+    if (frappe) {
+      poser();
+      modifie = true;
+      dessiner();
+    } else changer(poser);
+  };
+  $("dTexte").onblur = () => {
+    // Des syllabes en trop restent à l'écran : elles seraient perdues.
+    if (frappe && frappe.reste <= 0) {
+      frappe = null;
+      montrerParoles();
+    }
+  };
+  $("dCouplet").onchange = () => {
+    frappe = null;
+    montrerParoles();
+    repere();
+  };
+  $("dCouper").onclick = () => {
+    if (!$("dTexte").value.trim()) return void $("dTexte").focus();
+    $("dTexte").value = couperTexte($("dTexte").value);
+    $("dTexte").oninput();
+  };
+  $("dParolesTout").onclick = () => {
+    const seules = P.voix.filter((x, i) => i !== v && nbCouplets(x.bars));
+    if (seules.length && !confirm("Remplacer les paroles des autres voix par celles de cette voix ?")) return;
+    changer(() => P.voix.forEach((x, i) => i !== v && copierParoles(bars, x.bars, duree)));
+    dire(`Paroles mises sur toutes les voix, aux notes chantées en même temps que ${P.voix[v].nom.toLowerCase()}.`);
+  };
+  $("dSyllabe").onchange = (e) =>
+    changer(() => {
+      const n = plat()[+e.target.dataset.note];
+      if (!n || n.l === "R" || (n.p?.[couplet()] ?? "") === e.target.value.trim()) return false;
+      mettre(n, couplet(), e.target.value);
+    });
+  /* Entrée : garde la syllabe et passe à la note suivante, pour écrire tout le couplet sans quitter le clavier. */
+  $("dSyllabe").onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    $("dSyllabe").onchange(e);
+    const N = chantables(bars),
+      suivante = plat().findIndex((n, i) => i > choix && N.includes(n));
+    if (suivante < 0) return;
+    choix = suivante;
+    repere();
+    $("dSyllabe").select();
+  };
   function changer(f) {
     if (!P) return;
     stopSeq();
     const avant = { textes: P.voix.map((x) => ecrire(x.bars)), v, choix, tonalite: P.tonalite };
     if (f() === false) return;
+    if (!f.saisie) frappe = null;
     passe.push(avant);
     if (passe.length > 200) passe.shift();
     modifie = true;
@@ -569,6 +673,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
     silence: () =>
       changer(() => {
         const n = plat()[choix];
+        delete n.p;
         Object.assign(n, n.l === "R" ? { l: "C", a: "", o: 5 } : { l: "R", a: "", o: 0, tie: false, force: null });
         calculer(n);
       }),
@@ -576,7 +681,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       changer(() => {
         const [k, i] = ou(),
           n = bars[k][i];
-        bars[k].splice(i + 1, 0, calculer({ ...n, c: undefined, partie: undefined, tie: false }));
+        bars[k].splice(i + 1, 0, calculer({ ...n, c: undefined, partie: undefined, p: undefined, tie: false }));
         choix++;
       }),
     couper: () =>
@@ -603,11 +708,14 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
         if (!bars[k].length) bars.splice(k, 1);
         choix = Math.max(0, choix - (i ? 1 : 0));
       }),
+    parolesApres: () => changer(() => decaler(bars, choix, 1)),
+    parolesAvant: () => changer(() => decaler(bars, choix, -1)),
     avant: () => aller(-1),
     apres: () => aller(1),
     annuler: () => {
       const a = passe.pop();
       if (!a) return;
+      frappe = null;
       stopSeq();
       P.voix.forEach((x, i) => (x.bars = lire(a.textes[i])));
       v = a.v;
@@ -766,7 +874,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       fin: () => {
         $("dJouer").textContent = "Écouter";
         // La correction en cours reprend là où elle était, sauf si un autre volet a été ouvert entre-temps.
-        if (corrigeait && !["dReglages", "dFiche", "dDeco"].some(ouvert)) volet("dOutils", true);
+        if (corrigeait && !["dReglages", "dParoles", "dFiche", "dDeco"].some(ouvert)) volet("dOutils", true);
       },
       boucle: () => $("dBoucle").checked,
     });

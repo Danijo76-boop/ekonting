@@ -1,4 +1,5 @@
 // Règles musicales partagées : format des morceaux, tablature, accords, capodastre, MusicXML. Calcul pur, testé à part.
+import { COUPLETS_MAX, mettre } from "./paroles.js";
 
 const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const CORDES = [40, 45, 50, 55, 59, 64],
@@ -17,8 +18,9 @@ export const tempsDe = (m) => (m === "libre" ? 0 : (([a, b]) => (a * 4) / b)(m.s
 
 /* ---- format écrit : « [Accord]NoteOctaveDurée », notes séparées par un espace, mesures par | ---- 
    Durée : w h q e s, puis « . » pointée, « t » triolet, « ~ » liée à la suivante. R = silence. {Refrain} = repère de partie.
+   À la fin, "Sei-" = la syllabe chantée ; un / sépare les couplets, un _ remplace l'espace (voir paroles.js).
    La hauteur est celle qu'on lit sur la portée ; la guitare sonne une octave plus bas. */
-const NOTE = /^(?:\{([^}]{1,30})\})?(?:\[([^\]]{1,10})\])?([A-GR])([#b]?)(\d?)([whqes])(\.?)(t?)(~?)(?:@([0-5])\.(\d{1,2}))?$/;
+const NOTE = /^(?:\{([^}]{1,30})\})?(?:\[([^\]]{1,10})\])?([A-GR])([#b]?)(\d?)([whqes])(\.?)(t?)(~?)(?:@([0-5])\.(\d{1,2}))?(?:"([^"|\s]{1,200})")?$/;
 export const duree = (n) => DUREES[n.d] * (n.dot ? 1.5 : 1) * (n.tri ? 2 / 3 : 1);
 export function calculer(n) {
   n.b = duree(n);
@@ -45,8 +47,8 @@ export const lire = (t) =>
       .map((x) => {
         const r = x.match(NOTE);
         if (!r) throw new Error(`Note illisible : ${x}`);
-        const [, partie, c, l, a, o, d, dot, tri, tie, s, f] = r;
-        return calculer({ partie: partie?.replaceAll("_", " "), c, l, a, o: +o, d, dot: !!dot, tri: !!tri, tie: !!tie, force: s ? [+s, +f] : null });
+        const [, partie, c, l, a, o, d, dot, tri, tie, s, f, p] = r;
+        return calculer({ ...(p && { p: p.split("/").map((x) => x.replaceAll("_", " ")) }), partie: partie?.replaceAll("_", " "), c, l, a, o: +o, d, dot: !!dot, tri: !!tri, tie: !!tie, force: s ? [+s, +f] : null });
       }),
   );
 export const ecrire = (bars) =>
@@ -63,7 +65,8 @@ export const ecrire = (bars) =>
             (n.dot ? "." : "") +
             (n.tri ? "t" : "") +
             (n.tie ? "~" : "") +
-            (n.force && n.l !== "R" ? `@${n.force.join(".")}` : ""),
+            (n.force && n.l !== "R" ? `@${n.force.join(".")}` : "") +
+            (n.p?.length && n.l !== "R" ? `"${n.p.join("/").replaceAll(" ", "_")}"` : ""),
         )
         .join(" "),
     )
@@ -350,7 +353,7 @@ const enNotes = (mesures) =>
       calculer(
         n.silence
           ? { l: "R", a: "", o: 0, d: n.d, dot: !!n.point }
-          : { l: n.lettre, a: n.a > 0 ? "#" : n.a < 0 ? "b" : "", o: n.o, d: n.d, dot: !!n.point, tri: !!n.triolet, tie: !!n.lie },
+          : { l: n.lettre, a: n.a > 0 ? "#" : n.a < 0 ? "b" : "", o: n.o, d: n.d, dot: !!n.point, tri: !!n.triolet, tie: !!n.lie, ...(n.p && { p: n.p }) },
       ),
     ),
   );
@@ -429,6 +432,13 @@ export function depuisMusicXML(doc, rang = 0, { numero = null, grave = false, co
       n.tri = txt(e, "time-modification actual-notes") === "3";
       n.tie = !!e.querySelector('tie[type="start"]');
       if (n.l === "R" && e.querySelector('rest[measure="yes"]')) Object.assign(n, { 2: { d: "h" }, 3: { d: "h", dot: true }, 4: { d: "w" } }[mesure ? tempsDe(mesure) : 4]);
+      // Paroles : un numéro par couplet ; « begin » et « middle » veulent dire que le mot continue.
+      if (n.l !== "R")
+        for (const l of [...e.querySelectorAll("lyric")]) {
+          const c = Math.max(1, parseInt(l.getAttribute("number")) || 1) - 1,
+            t = [...l.querySelectorAll("text")].map((x) => x.textContent.trim()).join(" ");
+          if (t && c < COUPLETS_MAX) mettre(n, c, t + (/begin|middle/.test(txt(l, "syllabic") ?? "") ? "-" : ""));
+        }
       if (accord) n.c = accord;
       accord = null;
       b.push(calculer(n));
