@@ -2,6 +2,7 @@
 // Les fichiers sont lus dans le navigateur : ils ne partent jamais vers le serveur.
 import { preparerChant } from "./chant.js";
 import { estVide, monterDecor } from "./decor.js";
+import { imprimer } from "./impression.js";
 import { image, monterSignature } from "./signature.js";
 import { accordUkulele, INSTRUMENTS, monture, preparerSons, sonner } from "./instruments.js";
 import {
@@ -423,7 +424,7 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
   const premiereNote = () => (choix = Math.max(0, plat().findIndex((n) => n.l !== "R")));
   function montrerVoix() {
     const plusieurs = P.voix.length > 1;
-    $("dVoixListe").hidden = $("dToutesBloc").hidden = !plusieurs;
+    $("dVoixListe").hidden = $("dToutesBloc").hidden = $("dImprimerTout").hidden = !plusieurs;
     $("dVoixListe").replaceChildren(
       ...(plusieurs ? P.voix : []).map((x, i) => {
         const b = document.createElement("button"),
@@ -824,6 +825,43 @@ export function monterDechiffrer({ engrave, jouerMorceau, stopSeq, enLecture, no
       entete();
       if ($("dTitre").value.trim() && $("dMsg").classList.contains("erreur")) dire("");
     };
+  /* toutes : une partition par voix, chacune sur sa feuille. */
+  async function tirer(toutes) {
+    if (!P) return;
+    stopSeq();
+    if (!P.decorPret) return dire("Les images de la partition se chargent encore. Réessayez dans un instant.", true);
+    const f = fiche(),
+      noms = P.voix.map((x) => x.nom),
+      chanteurs = noms.length > 1 ? { noms, sigles: sigles(noms), mesures: quiChante(P.voix) } : undefined,
+      choisies = toutes ? P.voix : [P.voix[v]],
+      { tonalite, mesure } = P,
+      titre = f.titre || "Sans titre";
+    for (const b of [$("dImprimer"), $("dImprimerTout")]) b.disabled = true;
+    try {
+      await imprimer(
+        choisies.map((x) => ({
+          titre,
+          sousTitre: x.nom,
+          credits: $("eCredits").textContent,
+          signature: f.signature,
+          signatureTracee: f.signatureTracee,
+          decor: decor.valeur(),
+          // Gravée depuis une copie : la partition à l'écran garde ses propres notes.
+          graver: (id) => {
+            const copie = lire(ecrire(x.bars));
+            return engrave(id, copie, tonalite, mesure, $("dNoms").checked, { inst: monture(instrument(), copie, x.octave ?? 0), chanteurs });
+          },
+        })),
+        choisies.length === 1 && x1(choisies) ? `${titre}, ${x1(choisies)}` : titre,
+      );
+    } catch (e) {
+      dire(e.message, true);
+    }
+    for (const b of [$("dImprimer"), $("dImprimerTout")]) b.disabled = false;
+  }
+  const x1 = (l) => l[0].nom;
+  $("dImprimer").onclick = () => tirer(false);
+  $("dImprimerTout").onclick = () => tirer(true);
   $("dSauver").onclick = async () => {
     const infos = fiche();
     if (!infos.titre) {

@@ -1,5 +1,5 @@
 // Contenu du cours, chargé dans la base par prisma/seed.mjs. Ne jamais l'importer dans une page : il contient le contenu Premium.
-// Passer un contenu de « premium » à « gratuit » suffit pour l'ouvrir à tous.
+// « acces » est la valeur de départ : une fois le contenu en base, il se change dans Administration → Contenu.
 export const CONTENUS = [
   {"id":"semaine-1","type":"semaine","titre":"Accordage, posture, araignée","ordre":1,"acces":"gratuit","niveau":null,"donnees":{"objectif":"notes propres"}},
   {"id":"semaine-2","type":"semaine","titre":"Em, Am","ordre":2,"acces":"gratuit","niveau":null,"donnees":{"objectif":"changer sans regarder longtemps"}},

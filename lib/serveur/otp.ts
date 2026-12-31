@@ -27,7 +27,7 @@ import { envoyerCodeWhatsApp, masquerNumero, whatsappConfigure } from "./whatsap
    Statut 410 : le défi lui-même n'existe plus, il faut recommencer depuis le début. */
 
 const DUREE_DEFI_MS = 30 * 60_000; // temps total pour finir
-const DUREE_CODE_MS = 10 * 60_000; // validité d'un code
+export const DUREE_CODE_MS = 10 * 60_000; // validité d'un code
 const DELAI_RENVOI_MS = 30_000;
 const ENVOIS_MAX = 5;
 export const ESSAIS_MAX = 5;

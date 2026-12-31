@@ -19,3 +19,7 @@ export const ecriture = (nom: string, action: (compte: Utilisateur, corps: Recor
     if (!corps) return refus("Demande illisible.");
     return action(compte, corps, requete);
   });
+
+/* Même chose, réservée aux administrateurs. */
+export const administrer = (nom: string, action: (compte: Utilisateur, corps: Record<string, unknown>) => Promise<Response>) =>
+  ecriture(nom, async (moi, corps) => (moi.role === "admin" ? action(moi, corps) : refus("Réservé aux administrateurs.", 403)));

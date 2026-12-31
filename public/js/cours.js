@@ -2,6 +2,7 @@
 import { chanter } from "./chant.js";
 import { monterDechiffrer } from "./dechiffrer.js";
 import { INSTRUMENTS, monture, preparerSons, sonner, trousDe } from "./instruments.js";
+import { imprimer } from "./impression.js";
 import { monterInstruments } from "./jouer.js";
 import { accordsDe, duree, lire, nomNote, sonsDe } from "./musique.js";
 import { audio, contexte, hz, note } from "./son.js";
@@ -1192,6 +1193,7 @@ async function engrave(box, bars, key, time, names, { choisir, alertes, chanteur
     });
   });
   const svg = box.querySelector("svg");
+  svg.dataset.ligne = lh;
   for (const [n, y] of sousTitres) {
     const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
     t.setAttribute("x", Math.max(4, n.el.getAbsoluteX() - 6));
@@ -1299,6 +1301,19 @@ $("songs").onclick = (e) => {
   scrollTo({ top: 0 });
 };
 $("sDone").onchange = (e) => marquer(song, e.target.checked, drawSongs);
+$("sImprimer").onclick = async () => {
+  const s = SONGS[song],
+    b = lire(s.partition);
+  stopSeq();
+  $("sImprimer").disabled = true;
+  $("sImprimerMsg").textContent = "";
+  try {
+    await imprimer([{ titre: s.titre, credits: s.auteur, graver: (id) => engrave(id, b, s.tonalite, s.mesure, $("sNames").checked, { inst: monture(instrument, b) }) }], s.titre);
+  } catch (e) {
+    $("sImprimerMsg").textContent = e.message;
+  }
+  $("sImprimer").disabled = false;
+};
 $("sNames").onchange = () => {
   stopSeq();
   drawScore();

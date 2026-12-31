@@ -19,6 +19,25 @@ const borne = (x, a, b) => Math.min(b, Math.max(a, x)),
   arrondi = (x) => Math.round(x * 1000) / 1000;
 export const estVide = (d) => !d || (d.cadre === "aucun" && d.papier === "blanc" && d.place === "non" && !d.objets.length);
 
+/* L'image ou le motif d'un objet, sans sa place. */
+export function objetDecor(o, chargee) {
+  const e = document.createElement("div");
+  e.className = "objet";
+  if (o.t === "image") {
+    const im = new Image();
+    im.onload = chargee;
+    im.src = o.src;
+    im.alt = "";
+    im.draggable = false;
+    e.append(im);
+  } else {
+    e.innerHTML = `<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">${MOTIFS[o.n][1]}</svg>`;
+    e.style.color = o.c;
+  }
+  e.firstElementChild.style.opacity = o.o;
+  return e;
+}
+
 /* Réduit une photo pour qu'elle tienne dans la partition. */
 async function reduire(fichier) {
   const image = await createImageBitmap(fichier);
@@ -77,21 +96,9 @@ export function monterDecor({ modifier, dire, ouvert }) {
     $("dPlaceBas").hidden = !["bas", "deux"].includes(D.place);
     couche.replaceChildren(
       ...D.objets.map((o, i) => {
-        const e = document.createElement("div");
-        e.className = "objet";
+        const e = objetDecor(o, placer);
         e.dataset.o = i;
         e.classList.toggle("choisi", i === choisi);
-        if (o.t === "image") {
-          const im = new Image();
-          im.src = o.src;
-          im.alt = "";
-          im.draggable = false;
-          im.onload = placer;
-          e.append(im);
-        } else {
-          e.innerHTML = `<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">${MOTIFS[o.n][1]}</svg>`;
-          e.style.color = o.c;
-        }
         if (ouvert()) {
           e.tabIndex = 0;
           e.setAttribute("role", "button");

@@ -4,6 +4,7 @@ import { db } from "@/lib/serveur/db";
 import { adresseClient, emailValide, hacherMotDePasse, memeOrigine, normaliserEmail, ouvrirSession, versSession } from "@/lib/serveur/auth";
 import { avecJournal, log } from "@/lib/serveur/journal";
 import { otpActif, ouvrirDefi, telephonePossible } from "@/lib/serveur/otp";
+import { reglages } from "@/lib/serveur/reglages";
 import { refus } from "@/lib/serveur/route";
 import { normaliserNumero } from "@/lib/serveur/whatsapp";
 import { freiner, LIMITES, lireJson, refusMotDePasse } from "@/lib/serveur/securite";
@@ -15,6 +16,8 @@ async function post(requete: Request) {
   if (!(await memeOrigine())) return refus("Requête refusée.", 403);
   const ip = await adresseClient();
   if (ip && (await freiner(`inscription:${ip}`, LIMITES.inscription))) return refus("Trop de tentatives. Réessayez dans quelques minutes.", 429);
+
+  if (!(await reglages()).inscriptionsOuvertes) return refus("Les inscriptions sont fermées pour le moment.", 403);
 
   const corps = await lireJson(requete);
   const texte = (v: unknown) => (typeof v === "string" ? v.trim() : "");

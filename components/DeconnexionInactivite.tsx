@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { appeler } from "@/lib/client";
-import { AVERTISSEMENT_SECONDES, DELAI_INACTIVITE_MINUTES as minutes, SIGNAL_ACTIVITE_MS } from "@/lib/inactivite";
+import { AVERTISSEMENT_SECONDES, SIGNAL_ACTIVITE_MS } from "@/lib/inactivite";
 
-/* Déconnexion après une période sans activité (délai : lib/inactivite.ts). Présent sur les pages réservées aux comptes.
+/* Déconnexion après une période sans activité (délai : un réglage du site). Présent sur les pages réservées aux comptes.
    L'activité est partagée entre les onglets ouverts : bouger dans l'un garde la session ouverte dans tous.
    Une minute avant l'échéance, une fenêtre propose de rester connecté ; sans réponse, la session est fermée. */
 
@@ -18,7 +18,7 @@ function lireStockee(): number {
   }
 }
 
-export default function DeconnexionInactivite() {
+export default function DeconnexionInactivite({ minutes }: { minutes: number }) {
   const [restant, setRestant] = useState<number | null>(null);
   const derniere = useRef(0);
   const dernierSignal = useRef(0);
@@ -97,7 +97,7 @@ export default function DeconnexionInactivite() {
       clearInterval(minuterie);
       setRestant(null);
     };
-  }, []);
+  }, [minutes]);
 
   if (restant === null) return null;
   const rester = () => window.dispatchEvent(new Event("guitare:rester-connecte"));

@@ -1958,3 +1958,236 @@ svg [role="button"]:focus:not(:focus-visible) {
     display: none;
   }
 }
+
+/* administration */
+.annonce {
+  max-width: none;
+  margin: 0;
+  padding: 10px max(16px, calc(50vw - 604px));
+  background: var(--or);
+  color: #21160a;
+  font-weight: 600;
+}
+.onglets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.onglets a {
+  padding: 8px 0;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+.onglets a[aria-current] {
+  border-color: var(--accent);
+}
+.chiffres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 20px 28px;
+  margin: 0;
+}
+.chiffres div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+.chiffres dd {
+  margin: 0;
+  font:
+    800 34px/1.1 Gabarito,
+    sans-serif;
+}
+fieldset {
+  margin: 0;
+  padding: 0 0 24px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+legend {
+  padding: 0 0 12px;
+  font:
+    600 21px Gabarito,
+    sans-serif;
+}
+.champs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px 28px;
+  align-items: start;
+}
+.champs .goal small {
+  display: block;
+  color: var(--soft);
+}
+.champ select {
+  font-weight: 400;
+}
+.carte {
+  padding: 22px;
+  border-radius: 16px;
+  background: var(--card);
+}
+td pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.empile td {
+  overflow-wrap: anywhere;
+}
+td details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+td summary {
+  display: inline-block;
+  padding: 8px 0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 700px) {
+  .empile thead {
+    display: none;
+  }
+  .empile tr {
+    display: block;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .empile td {
+    display: block;
+    padding: 2px 0;
+    border: 0;
+  }
+}
+
+/* impression : la feuille préparée par public/js/impression.js */
+#impression {
+  position: absolute;
+  left: -20000px;
+  top: 0;
+  width: 718px;
+}
+.tirage {
+  color-scheme: light;
+  color: #21120e;
+  background: #fff;
+}
+.tirage .paper {
+  background: none;
+  padding: 0;
+  min-height: 0;
+  overflow: visible;
+}
+.tirage .ligne svg {
+  width: 100%;
+  overflow: visible;
+}
+.tirage .credits {
+  white-space: pre-line;
+}
+.tirage .voixTirage {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-weight: 600;
+}
+.tirage .signe {
+  grid-column: 2;
+  text-align: right;
+  font: 600 30px/1.1 Caveat, cursive;
+}
+.tirage .signe.tracee {
+  font: 500 15px/1.3 Figtree, sans-serif;
+}
+.tirage .signe svg {
+  max-width: 100%;
+  margin-left: auto;
+}
+.tirage .signe path {
+  fill: none;
+  stroke: #1c2f6b;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tirage .mention {
+  max-width: none;
+  padding-top: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: #6b5d55;
+}
+.zone {
+  position: relative;
+  isolation: isolate;
+}
+.zone.libre {
+  padding-top: 26%;
+}
+.zone .objet {
+  z-index: -1;
+}
+@page {
+  size: A4;
+  margin: 10mm;
+}
+@media print {
+  html.imprime,
+  html.imprime body {
+    background: #fff;
+  }
+  html.imprime body > :not(#impression) {
+    display: none !important;
+  }
+  .imprime #impression {
+    position: static;
+    width: auto;
+  }
+  .tirage {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    padding: 5mm;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .tirage + .tirage {
+    break-before: page;
+  }
+  .tirage[data-papier="creme"] {
+    background: #fdf3da;
+  }
+  .tirage[data-papier="ciel"] {
+    background: #e4f1fb;
+  }
+  .tirage[data-papier="rose"] {
+    background: #fde8ee;
+  }
+  .tirage[data-papier="vert"] {
+    background: #e6f4e8;
+  }
+  .tirage[data-cadre="trait"] {
+    border: 3px solid #a8123e;
+  }
+  .tirage[data-cadre="double"] {
+    border: 9px double #0b4634;
+  }
+  .tirage[data-cadre="pagne"] {
+    border: 16px solid #a8123e;
+    border-image: var(--pagne) 16 / 16px / 0 round;
+  }
+  .ligne,
+  .tirage .entete,
+  .zone.libre {
+    break-inside: avoid;
+  }
+  .tirage .entete {
+    break-after: avoid;
+  }
+}

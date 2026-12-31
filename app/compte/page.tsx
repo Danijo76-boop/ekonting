@@ -9,20 +9,22 @@ import { dateFr, fcfa } from "@/lib/dates";
 import { etatPremium } from "@/lib/serveur/abonnement";
 import { compteCourant } from "@/lib/serveur/auth";
 import { db } from "@/lib/serveur/db";
+import { reglages } from "@/lib/serveur/reglages";
 
 export const metadata: Metadata = { title: "Compte" };
 
 export default async function Page() {
   const moi = await compteCourant();
   if (!moi) redirect(versConnexion("/compte"));
-  const [etat, paiements] = await Promise.all([
+  const [{ inactiviteMinutes }, etat, paiements] = await Promise.all([
+    reglages(),
     etatPremium(moi.id),
     db.paiement.findMany({ where: { utilisateurId: moi.id, statut: "paye" }, orderBy: { payeLe: "desc" }, include: { formule: true } }),
   ]);
   return (
     <>
       <Entete />
-      <DeconnexionInactivite />
+      <DeconnexionInactivite minutes={inactiviteMinutes} />
       <main>
         <div className="band field stack-y">
           <h1>{moi.nom}</h1>
@@ -34,6 +36,11 @@ export default async function Page() {
             <a className="btn go" href="/abonnement">
               {etat.premium ? "Prolonger Premium" : "Voir les formules"}
             </a>
+            {moi.role === "admin" && (
+              <a className="btn" href="/administration">
+                Administration
+              </a>
+            )}
             <BoutonDeconnexion />
           </div>
         </div>

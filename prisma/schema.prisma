@@ -274,3 +274,12 @@ model PartitionPerso {
 
   @@index([utilisateurId, modifieLe])
 }
+
+// ───────────── Administration ─────────────
+
+// Réglage changé par un administrateur. Une ligne absente garde la valeur d'origine : lib/serveur/reglages.ts.
+model Reglage {
+  cle       String   @id
+  valeur    Json
+  modifieLe DateTime @default(now()) @updatedAt
+}

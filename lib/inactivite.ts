@@ -5,7 +5,7 @@
    - Le serveur est la vraie barrière : une session restée sans requête au-delà du délai (plus une petite marge,
      le navigateur ne signalant l'activité que toutes les deux minutes) est supprimée et ne donne plus accès à rien. */
 
-export const DELAI_INACTIVITE_MINUTES = 30;
+// Le délai lui-même est un réglage du site : lib/serveur/reglages.ts.
 export const DELAI_MIN_MINUTES = 5;
 export const DELAI_MAX_MINUTES = 1440; // 24 heures
 export const AVERTISSEMENT_SECONDES = 60;

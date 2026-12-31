@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { compteCourant } from "@/lib/serveur/auth";
 import { db } from "@/lib/serveur/db";
 import { avecJournal } from "@/lib/serveur/journal";
-import { MAX_PARTITIONS, partitionsDe, verifier } from "@/lib/serveur/partitions";
+import { partitionsDe, verifier } from "@/lib/serveur/partitions";
+import { reglages } from "@/lib/serveur/reglages";
 import { ecriture, refus } from "@/lib/serveur/route";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +24,9 @@ export const POST = ecriture("POST /api/partitions", async (moi, c) => {
     const { count } = await db.partitionPerso.updateMany({ where: { id: c.id, utilisateurId: moi.id }, data: donnees });
     return count ? NextResponse.json({ id: c.id }) : refus("Partition introuvable.", 404);
   }
-  if ((await db.partitionPerso.count({ where: { utilisateurId: moi.id } })) >= MAX_PARTITIONS)
-    return refus(`Vous avez déjà ${MAX_PARTITIONS} partitions. Supprimez-en une pour en ajouter.`, 409);
+  const { partitionsMax } = await reglages();
+  if ((await db.partitionPerso.count({ where: { utilisateurId: moi.id } })) >= partitionsMax)
+    return refus(`Vous avez déjà ${partitionsMax} partition${partitionsMax > 1 ? "s" : ""}. Supprimez-en une pour en ajouter.`, 409);
   const { id } = await db.partitionPerso.create({ data: { ...donnees, utilisateurId: moi.id }, select: { id: true } });
   return NextResponse.json({ id }, { status: 201 });
 });

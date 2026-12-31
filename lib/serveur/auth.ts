@@ -3,9 +3,10 @@ import { createHash, randomBytes } from "crypto";
 import { cookies, headers } from "next/headers";
 import bcrypt from "bcryptjs";
 import type { Role, Utilisateur } from "@prisma/client";
-import { DELAI_INACTIVITE_MINUTES, sessionInactive } from "@/lib/inactivite";
+import { sessionInactive } from "@/lib/inactivite";
 import { db } from "./db";
 import { noterUtilisateur } from "./journal";
+import { reglages } from "./reglages";
 
 /* ── Comptes et sessions ──
    Le mot de passe n'est jamais stocké : seule son empreinte bcrypt l'est.
@@ -13,7 +14,7 @@ import { noterUtilisateur } from "./journal";
    la base n'en garde que l'empreinte, si bien qu'une fuite de la base ne permet pas d'ouvrir une session. */
 
 export const COOKIE_SESSION = "guitare_session";
-const DUREE_SESSION_JOURS = 30;
+export const DUREE_SESSION_JOURS = 30;
 const COUT_BCRYPT = 12;
 export { LONGUEUR_MIN_MOT_DE_PASSE } from "./securite";
 
@@ -73,7 +74,7 @@ export async function compteCourant(): Promise<Utilisateur | null> {
   const session = await db.session.findUnique({ where: { jetonHash: empreinteJeton(jeton) }, include: { utilisateur: true } });
   const maintenant = new Date();
   if (!session || session.expireLe < maintenant || session.utilisateur.suspendu) return null;
-  if (sessionInactive(session.derniereActivite, maintenant, DELAI_INACTIVITE_MINUTES)) {
+  if (sessionInactive(session.derniereActivite, maintenant, (await reglages()).inactiviteMinutes)) {
     await db.session.deleteMany({ where: { id: session.id } });
     return null;
   }

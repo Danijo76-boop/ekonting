@@ -4,8 +4,7 @@ import { ecrire, lire, MESURES, TONALITES } from "@/public/js/musique.js";
 import { traceValide } from "@/public/js/signature.js";
 import { db } from "./db";
 
-export const MAX_PARTITIONS = 100;
-const MAX_NOTES = 1500,
+export const MAX_NOTES = 1500,
   MAX_VOIX = 8;
 
 const texte = (v: unknown, max: number) => (typeof v === "string" && v.trim().length <= max ? v.trim().replace(/\s+/g, " ") : null);

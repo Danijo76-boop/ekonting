@@ -7,7 +7,7 @@ import { db } from "./db";
 export const TAILLE_DECOR = 1_000_000;
 // Place totale des décorations d'un compte.
 export const MAX_DECORS_COMPTE = 12_000_000;
-const MAX_OBJETS = 12,
+export const MAX_OBJETS = 12,
   MAX_IMAGE = 150_000;
 const IMAGE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 const DEBUT = { webp: "UklGR", jpeg: "/9j/", png: "iVBORw0KGgo" } as const;
